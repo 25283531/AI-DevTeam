@@ -4,7 +4,7 @@
 
 > One Developer. Multiple Reviewers. Continuous Verification.
 
-当前状态：**立项评审完成，v1.0-draft-r2 待签字冻结，尚未开始编码**（Batch 0 执行计划已就绪，待交 Muse 验证）。
+当前状态：**立项评审完成，v1.0-draft-r3 待签字冻结**；交付形态已按用户要求改为 **Windows 桌面应用（Electron 内嵌浏览器，多账号标签隔离）**；Batch 0 确定性部分（Schema / 门禁 / 夹具）已通过，网页部分待桌面壳建成后继续。
 
 ---
 
@@ -17,6 +17,7 @@
 | Batch 0 执行基线 | `docs/batch0-execution-plan.md` | 16 张任务卡、79 条用例、G0-1~G0-13 通过判定、双审提示词、Verdict 夹具 |
 | 方案稿（输入基线） | `docs/ai-devteam-v1.0-proposal.md` | 项目发起人提交的 v1.0 技术方案 |
 | 三方原始产出 | `deliverables/gstack/_raw/` | 产品评审 889 行 · 安全审计 557 行 · QA 计划 1789 行 |
+| **桌面应用设计（ADR-009）** | `deliverables/gstack/design-desktop-shell-ai-devteam-2026-12-30.md` | Windows 桌面应用：Electron 内嵌 Chromium、多账号标签、`session partition` 隔离、`webContents.debugger` 自动化 |
 
 ## 一页结论
 

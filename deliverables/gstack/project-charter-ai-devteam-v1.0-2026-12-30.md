@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |------|------|
 | 项目名称 | **AI DevTeam** — Multi-Agent Software Development Orchestrator |
-| 文档版本 | **v1.0-draft-r2**（已合入三方评审意见；待 Batch 0 判定后冻结为 v1.0-final） |
+| 文档版本 | **v1.0-draft-r3**（r2 合入三方评审；r3 交付形态变更：Windows 桌面应用内嵌浏览器；待 Batch 0 判定后冻结为 v1.0-final） |
 | 文档状态 | 🟡 草案 · **禁止据此开始写 Batch 1 代码** |
 | 立项日期 | 2026-12-30 |
 | 文档所有者 | 项目发起人（用户） |
@@ -65,11 +65,12 @@
 |------|------|-------|
 | 契约冻结 | `AgentAdapter` 接口 / `ReviewResult` Schema / 状态机转移表 | P0 |
 | 单审查者闭环 | 单开发 Agent + 1 个 required CLI 审查者，跑通 REVIEW→FAIL→FIX→RE-REVIEW→PASS | P1 |
+| **桌面壳（v1.0 新增）** | **Windows 桌面应用（Electron 内嵌 Chromium）**：多标签、每标签独立 `session partition`（同站点多账号隔离）、应用内登录、本地控制 API（127.0.0.1+token）、自动化走 `webContents.debugger`（无 TCP CDP 端口） | P1 |
 | 多审查者 | 2~3 个 required CLI 审查者并行 + 汇总 + 缺陷关联 + 复审确认 | P2 |
 | 阶段与门禁 | Stage Contract 版本化、PLAN_APPROVAL 人工门、自动推进、人工合并、DISPUTED 裁决、崩溃恢复 | P3 |
 | 网页适配器 | **条件性**：仅当 P0 判定通过才做；先做通 1 家；人工接管为一等交互 | P4 |
 | 打包与文档 | README、fixture 库、`demo` 一条命令、`doctor` | P5 |
-| 交付形态 | **CLI + 落盘报告**（`review-report.json` + `gate-report.md`）；Web 观察界面属 v1.1 | — |
+| 交付形态 | **Windows 桌面应用（内嵌 Chromium，多账号标签隔离）+ 内核 CLI**；详见 `deliverables/gstack/design-desktop-shell-ai-devteam-2026-12-30.md` | P1 起 |
 
 ### 3.2 v1.0 Out of Scope（明确不做）
 
@@ -413,20 +414,19 @@ project/
 
 | 层级 | 技术 | 理由 | v1.0? |
 |------|------|------|-------|
-| 后端 | Python + FastAPI | 编排 Agent、执行任务 | ✅ |
-| 前端 | React + TypeScript | 实时任务管理 | ❌ v1.1 |
-| UI | Ant Design | 快速搭后台 | ❌ v1.1 |
+| 后端（编排内核） | Python + FastAPI | 编排 Agent、执行任务；状态机/门禁/Schema 复用已冻结脚本 | ✅ |
+| **桌面壳（UI + 浏览器宿主）** | **Electron**（内嵌 Chromium） | 多标签 + `session partition` 账号隔离 + `webContents.debugger` 进程内自动化；见 ADR-009 | ✅（P1 最小版） |
+| 前端（壳内 UI） | React + TypeScript | 标签栏、账号管理、审查结果视图 | ✅（随壳） |
 | 数据库 | SQLite | 简单可靠 | ✅ |
 | ORM | SQLAlchemy | 后续可迁 PG | ✅ |
 | 工作流 | **自建确定性状态机** | 质量门禁不能交给模型 | ✅ |
-| 浏览器自动化 | Playwright | 网页 AI 接入 | ✅（P4 条件性） |
+| 浏览器自动化 | Electron `webContents.debugger`（CDP over pipe，**不开 TCP 端口**） | 内嵌内核，无外部 Chrome 窗口；Playwright 降为 fallback | ✅ |
 | CLI 执行 | subprocess + PTY | 接 Muse/Codex/Claude | ✅ |
 | Git 管理 | Git CLI + Worktree | 代码隔离 | ✅ |
-| 实时通信 | SSE / WebSocket | 实时状态 | ❌ v1.1 |
 | 任务调度 | SQLite 持久化队列 | 不引入 Redis | ✅ |
 | 日志 | 结构化 JSON 日志 | 故障追踪 | ✅ |
 
-**明确不引入**：Kubernetes、Kafka、Redis。
+**明确不引入**：Kubernetes、Kafka、Redis；**不再单独做 Web 只读报告界面**（桌面应用即 UI）。
 
 ---
 
@@ -435,11 +435,11 @@ project/
 | Phase | 目标 | 内容 | 退出条件（可判定数字） | 估时 |
 |-------|------|------|----------------------|------|
 | **P0 契约冻结 + 可行性判定** | 回答 5 个是非题 | B0 原 8 项（按评审改写）+ 新增 5 项（B0-09~13）+ B0-14（测试账号）+ 安全 S0 项；冻结 3 份契约 | 3 份契约可被独立实现；K1~K4 每条给出数字裁决 | 2 周 |
-| **P1 walking skeleton** | **首次产出价值** | 单开发 + 1 个 required CLI 审查者 + 1 个 stage + SQLite 5 张表 + CLI | 一条命令端到端产出 `review-report.json` + `gate-report.md`；fixture 注入缺陷被命中 | 2 周 |
+| **P1 walking skeleton** | **首次产出价值** | 单开发 + 1 个 required CLI 审查者 + 1 个 stage + SQLite 5 张表 + CLI + **桌面壳最小版（Electron：多标签 + 账号 partition 隔离 + 本地控制 API）** | 一条命令端到端产出 `review-report.json` + `gate-report.md`；fixture 注入缺陷被命中；桌面壳可打开 2 个同站点账号标签且互不串号 | 3 周 |
 | **P2 多审查者** | 核心卖点成立 | 2~3 个 required CLI 审查者并行 + 汇总 + 缺陷关联 + 复审确认 + 四值 verdict + 阻断规则 | fixture 上召回达标 + 干净提交全 PASS + 单轮耗时 ≤ 预算 | 2 周 |
 | **P3 阶段与门禁** | 产品闭环 | Stage Contract 版本化 + PLAN_APPROVAL 人工门 + 自动推进 + 人工合并 + DISPUTED 裁决 + 崩溃恢复 | 真实小项目跑完 2 个 stage，退出码可断言 | 2~3 周 |
-| **P4 网页适配器（条件性）** | 扩审查者多样性 | **仅当 P0 判定通过才有此 Phase**；先做通 1 家；人工接管一等交互；`doctor` | 20 连续次无人工介入 + 解析成功；否则 README 标 `experimental`、`enabled: false` | 2~3 周 |
-| **P5 打包 / 文档 / 观测** | 开源可用 | 文档、贡献指南、fixture 库、canary adapter 示例、可选只读 Web 报告 | 第二个人能按 README 在 15 分钟内跑通 fixture 示例 | 2 周 |
+| **P4 网页适配器（条件性）** | 扩审查者多样性 | **仅当 P0 判定通过才有此 Phase**；先做通 1 家；**在桌面壳内实现**（标签 + 人工接管一等交互）；`doctor` | 20 连续次无人工介入 + 解析成功；否则 README 标 `experimental`、`enabled: false` | 2~3 周 |
+| **P5 打包 / 文档 / 观测** | 开源可用 | 文档、贡献指南、fixture 库、canary adapter 示例、**Windows 安装包**（nsis）+ 自动更新 | 第二个人能按 README 在 15 分钟内跑通 fixture 示例 | 2 周 |
 
 **关键差别**：网页适配器从"第一批的第一个任务"变为"**条件性的第四批**"；Web UI 从"第二批"变为"最后一批且可选"；首次可演示成果从 6~8 周提前到 **2~4 周**；每个 Phase 的退出条件是**机器判定的数字**。
 
@@ -575,7 +575,8 @@ Batch 0 详细执行文档：`docs/batch0-execution-plan.md`。
 | ADR-005 | 执行面放桌面工作站，不放 J1900 | 4GB 内存无法承载多浏览器 + 多 Agent | 已定 |
 | ADR-006 | 最终合并必须人工批准 | 权限边界，不可自动化 | 已定 |
 | ADR-007 | 模型输出 markdown 模板，本地解析为 JSON | 直接要求严格 JSON 会使 BLOCKED 成为常态 | 已定（待 B0 验证） |
-| ADR-008 | v1.0 交付形态为 CLI + 落盘报告，Web 界面属 v1.1 | 单人产能有限，价值优先 | 已定 |
+| ADR-008 | ~~v1.0 交付形态为 CLI + 落盘报告，Web 界面属 v1.1~~ | **已被 ADR-009 废止**（用户要求改为 Windows 桌面应用） | **废止** |
+| **ADR-009** | **v1.0 交付形态 = Windows 桌面应用（Electron 内嵌 Chromium）**：应用内多标签、每标签独立 `session partition`（同站点多账号隔离）、应用内登录、本地控制 API（127.0.0.1+token）、自动化走 `webContents.debugger`（无 TCP CDP 端口）；编排内核保持 Python | 备选：Tauri+WebView2（隔离与多标签需自研）、WPF+WebView2（技术栈割裂）、Playwright 外部 Chrome（多窗口体验差，本次触发点） | **已定（待用户确认 D-1/D-2/D-3）** |
 
 ---
 

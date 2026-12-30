@@ -4,6 +4,7 @@
 > - 假绿灯条例见本文件 §4.17（保护清单 P-01~P-23 + 7 条必做 mutation 抽查）；关掉保护必须变红，否则该用例不计入 G0-3。
 > - 与立项文档 `deliverables/gstack/project-charter-ai-devteam-v1.0-2026-12-30.md`（v1.0-draft-r2）的关系：**运行时门禁判据以立项文档 §5.1 为准**（required/advisory 分级、四值 verdict、P2 阻断收窄、按 findings 重算、空量词 fail-closed、降级成对）；本文件中"全部审查者 PASS"的表述若冲突，以立项文档为准。
 > - 执行者：Muse（开发 Agent）+ 用户（人工登录/人工接管/人工批准）；执行前须完成 T0 前置检查与 `aidev-agent` 隔离账号（立项文档 §7.3）。
+> - **2026-12-30 变更（ADR-009）**：浏览器宿主改为 **Windows 桌面应用（Electron 内嵌 Chromium，多账号标签 + session partition 隔离）**。B0-03~05 / B0-06 的"Playwright 外部 Chrome + 独立 profile"实现方式待 QA 按 ADR-009 出修订（登录仍在应用内手动完成；自动化走 `webContents.debugger`，不开 TCP CDP 端口）。设计见 `deliverables/gstack/design-desktop-shell-ai-devteam-2026-12-30.md`。
 
 ---
 
