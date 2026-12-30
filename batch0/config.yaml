@@ -1,0 +1,13 @@
+# Batch 0 运行参数（§2.4）— 修改任何一项必须新起 round 并重跑相关用例
+round: 1
+review_timeout_s: 300
+send_timeout_s: 30
+quiescence_s: 5
+answer_stable_s: 3
+max_retries: 2
+min_diff_lines: 2200
+min_diff_bytes: 102400
+min_embedded_input_chars: 8000
+concurrency: 2          # 原定 3；因 T0-1 可用内存 4.83GB < 8GB 降级（R0-03）→ 2 并发 + 1 串行
+round_nonce_bytes: 16
+browser_channel: chrome  # Python Playwright 1.66.1 无法下载自带 chromium（R0-12），改用系统 Chrome 159

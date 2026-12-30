@@ -1,0 +1,20 @@
+{
+  "diff": "diff/long-diff-2200.diff",
+  "anchors": [
+    {
+      "file": "src/module_001.py",
+      "line": 9,
+      "head16": "def helper_1_9(x"
+    },
+    {
+      "file": "src/module_030.py",
+      "line": 9,
+      "head16": "def helper_30_9("
+    },
+    {
+      "file": "src/module_059.py",
+      "line": 9,
+      "head16": "def helper_59_9("
+    }
+  ]
+}

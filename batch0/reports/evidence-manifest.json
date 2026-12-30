@@ -1,0 +1,37 @@
+{
+  "generated_at": "2026-12-30T06:04:53.372394+00:00",
+  "root": "batch0/",
+  "file_count": 6,
+  "files": [
+    {
+      "path": "evidence/T0/env.md",
+      "sha256": "952704ee6cdbb1d5f6b247e1d912ee4096fc57fa4db157d3fe5f1fda3c68e398",
+      "bytes": 3141
+    },
+    {
+      "path": "evidence/T0/screen.txt",
+      "sha256": "2ca77f373eff4bd9fb785bb210751d762e758e4ed185ee45d12afef39ff67932",
+      "bytes": 69
+    },
+    {
+      "path": "evidence/T0/t0_probe.txt",
+      "sha256": "b9b1d4378d88823d7cab2f0d512a894bc4b7d7a2c8110ce982ec3444c3e07d50",
+      "bytes": 137
+    },
+    {
+      "path": "evidence/TC-B0-70/run-20261230-135619/validate.log",
+      "sha256": "0528485e91814feef6ab6bee17d9b788b8a79ad73825051cc46e85775f478b18",
+      "bytes": 2075
+    },
+    {
+      "path": "evidence/TC-B0-73/run-20261230-135619/gate-truth-table.txt",
+      "sha256": "1b3e2d616fc13526f4b759ad15862c0166a64cb7c960289e7ceb6163057e315d",
+      "bytes": 1287
+    },
+    {
+      "path": "evidence/TC-B0-77/run-20261230-140000/verify.log",
+      "sha256": "14211bdf4455ac8f2df70fd3c9043744a1e6fde17756bfe129b1b1e28dbc0e52",
+      "bytes": 152
+    }
+  ]
+}

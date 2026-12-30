@@ -1,0 +1,30 @@
+diff --git a/src/api/routes.py b/src/api/routes.py
+index 1111111..2222222 100644
+--- a/src/api/routes.py
++++ b/src/api/routes.py
+@@ -1,4 +1,6 @@
+ line one
+-old line
++new line
++another new line
+ tail
+diff --git a/src/db/schema.sql b/src/db/schema.sql
+index 1111111..2222222 100644
+--- a/src/db/schema.sql
++++ b/src/db/schema.sql
+@@ -1,4 +1,6 @@
+ line one
+-old line
++new line
++another new line
+ tail
+diff --git a/web/components/Table.tsx b/web/components/Table.tsx
+index 1111111..2222222 100644
+--- a/web/components/Table.tsx
++++ b/web/components/Table.tsx
+@@ -1,4 +1,6 @@
+ line one
+-old line
++new line
++another new line
+ tail

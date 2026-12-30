@@ -1,0 +1,8 @@
+# Batch 0 敏感目录：一律不进 git（证据定级 Confidential）
+browser-profiles/
+evidence/
+wt/
+sandbox/
+*.har
+*.webm
+answer.raw.md

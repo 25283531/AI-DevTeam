@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-devteam.local/schemas/verdict-1.0.json",
+  "title": "AI DevTeam Review Verdict",
+  "x-schema-version": "1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "reviewer", "commit_sha", "round", "round_nonce", "material_sha256", "verdict", "findings"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "reviewer": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{1,31}$"},
+    "commit_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "round": {"type": "integer", "minimum": 1},
+    "round_nonce": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "material_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "verdict": {"type": "string", "enum": ["PASS", "PASS_WITH_NITS", "FAIL", "BLOCKED"]},
+    "blocked_reason": {
+      "type": ["string", "null"],
+      "enum": ["AUTH_EXPIRED", "CHALLENGE", "UI_CHANGED", "NETWORK_ERROR", "TIMEOUT_OR_NETWORK",
+               "ANSWER_TRUNCATED", "ANSWER_INCOMPLETE", "ANSWER_GENERATING_TIMEOUT", "SCHEMA_INVALID",
+               "COMMIT_SHA_MISMATCH", "MATERIAL_INCOMPLETE", "MATERIAL_MISMATCH", "IDENTITY_MISMATCH",
+               "PLATFORM_BLOCKED", "ATTACHMENT_UPLOAD_FAILED", "MAX_ROUNDS_EXCEEDED", "SELF_TEST_FAILED",
+               "AMBIGUOUS", null]
+    },
+    "summary": {"type": "string", "maxLength": 2000},
+    "checklist": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["item_id", "result"],
+        "properties": {
+          "item_id": {"type": "string", "pattern": "^[CAS][0-9]{1,2}$"},
+          "result": {"type": "string", "enum": ["PASS", "FAIL", "NA"]},
+          "note": {"type": "string", "maxLength": 500}
+        }
+      }
+    },
+    "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"verdict": {"const": "BLOCKED"}}, "required": ["verdict"]},
+      "then": {"required": ["blocked_reason"], "properties": {"blocked_reason": {"type": "string", "minLength": 1}}},
+      "else": {"properties": {"blocked_reason": {"type": "null"}}}
+    }
+  ],
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "severity", "file", "line", "title", "description", "evidence", "reproduction", "suggested_fix", "status"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]{2,40}$"},
+        "severity": {"type": "string", "enum": ["P0", "P1", "P2", "P3"]},
+        "file": {"type": "string", "minLength": 1},
+        "line": {"type": "integer", "minimum": 0},
+        "title": {"type": "string", "minLength": 1, "maxLength": 200},
+        "description": {"type": "string", "minLength": 1},
+        "evidence": {"type": "string", "minLength": 1},
+        "reproduction": {"type": "string", "minLength": 1},
+        "suggested_fix": {"type": "string", "minLength": 1},
+        "status": {"type": "string", "enum": ["open", "fixed", "disputed", "accepted"]}
+      }
+    }
+  }
+}

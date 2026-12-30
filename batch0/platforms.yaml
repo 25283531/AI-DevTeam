@@ -1,0 +1,53 @@
+# 平台配置骨架（B0 实测后回填数值字段）
+# 字段：url / profile_dir(相对 %LOCALAPPDATA%/ai-devteam/browser-profiles) / selectors(多候选) / 实测值
+version: 1
+profile_root: "%LOCALAPPDATA%/ai-devteam/browser-profiles"
+
+platforms:
+  chatgpt:
+    enabled: true
+    url: "https://chatgpt.com/"
+    profile_dir: "chatgpt"
+    selectors:
+      input: ["#prompt-textarea", "div[contenteditable='true']", "textarea[data-id='root']"]
+      send: ["button[data-testid='send-button']", "button[aria-label*='Send']"]
+      stop: ["button[data-testid='stop-button']", "button[aria-label*='Stop']"]
+      answer: ["div[data-message-author-role='assistant']", "article[data-testid^='conversation-turn']"]
+    measured:            # B0-03 实测回填
+      max_embedded_chars: null
+      input_truncation: null        # none | silent | reject
+      session_ttl_hours: null
+      quota_per_hour: null
+      last_verified: null
+
+  gemini:
+    enabled: true
+    url: "https://gemini.google.com/app"
+    profile_dir: "gemini"
+    selectors:
+      input: ["div.ql-editor[contenteditable='true']", "rich-textarea div[contenteditable='true']"]
+      send: ["button.send-button", "button[aria-label*='Send']"]
+      stop: ["button[aria-label*='Stop']"]
+      answer: ["model-response", "message-content"]
+    measured:
+      max_embedded_chars: null
+      input_truncation: null
+      session_ttl_hours: null
+      quota_per_hour: null
+      last_verified: null
+
+  doubao:
+    enabled: true
+    url: "https://www.doubao.com/chat/"
+    profile_dir: "doubao"
+    selectors:
+      input: ["textarea[data-testid='chat_input_input']", "div[contenteditable='true']"]
+      send: ["button[data-testid='chat_input_send_button']", "button[aria-label*='发送']"]
+      stop: ["button[aria-label*='停止']"]
+      answer: ["div[data-testid='message_text_content']", "div[class*='message-content']"]
+    measured:
+      max_embedded_chars: null
+      input_truncation: null
+      session_ttl_hours: null
+      quota_per_hour: null
+      last_verified: null
