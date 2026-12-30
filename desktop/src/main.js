@@ -1,0 +1,186 @@
+'use strict';
+const { app, BrowserWindow, ipcMain, session } = require('electron');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { Accounts, baseDir } = require('./accounts');
+const { TabManager, TAB_BAR_H } = require('./tabs');
+const { PLATFORMS } = require('./platforms');
+
+const SMOKE = process.argv.includes('--smoke');
+let win = null;
+let tabs = null;
+let accounts = null;
+let controlServer = null;
+let controlInfo = null;
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    show: !SMOKE,
+    title: 'AI DevTeam',
+    backgroundColor: '#0f1115',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  win.loadFile(path.join(__dirname, 'index.html'));
+  win.on('resize', () => {
+    if (tabs) {
+      const [w, h] = win.getContentSize();
+      tabs.setLayout({ x: 0, y: TAB_BAR_H, width: w, height: Math.max(0, h - TAB_BAR_H) });
+    }
+  });
+  win.on('closed', () => { win = null; });
+}
+
+function broadcast() {
+  if (win && !win.isDestroyed()) {
+    win.webContents.send('tabs:changed', { tabs: tabs ? tabs.list() : [], accounts: accounts ? accounts.list() : [] });
+  }
+}
+
+function registerIpc() {
+  ipcMain.handle('tabs:list', () => ({ tabs: tabs.list(), accounts: accounts.list(), activeId: tabs.activeId }));
+  ipcMain.handle('tabs:create', (_e, { accountId, platform, url }) => {
+    const d = tabs.create(accountId, platform, { url });
+    broadcast();
+    return d;
+  });
+  ipcMain.handle('tabs:close', (_e, id) => { const ok = tabs.close(id); broadcast(); return ok; });
+  ipcMain.handle('tabs:activate', (_e, id) => { tabs.activate(id); broadcast(); return true; });
+  ipcMain.handle('accounts:list', () => accounts.list());
+  ipcMain.handle('app:info', () => ({ baseDir: baseDir(), platforms: Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [k, { label: v.label, url: v.url }])) }));
+}
+
+// ---------------- 本地控制 API（127.0.0.1 + token，M-10） ----------------
+function startControlApi() {
+  const token = crypto.randomBytes(24).toString('hex');
+  controlServer = http.createServer(async (req, res) => {
+    const auth = req.headers['authorization'] || '';
+    if (auth !== `Bearer ${token}`) { res.writeHead(401); return res.end(JSON.stringify({ error: 'unauthorized' })); }
+    const url = new URL(req.url, 'http://127.0.0.1');
+    const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    let payload = {};
+    if (body) { try { payload = JSON.parse(body); } catch { return send(400, { error: 'bad json' }); } }
+    const seg = url.pathname.split('/').filter(Boolean); // e.g. ['tabs','tab-xxx','eval']
+    try {
+      if (req.method === 'GET' && url.pathname === '/health') return send(200, { ok: true, tabs: tabs.list().length, accounts: accounts.list().length });
+      if (req.method === 'GET' && url.pathname === '/tabs') return send(200, { tabs: tabs.list() });
+      if (req.method === 'POST' && url.pathname === '/tabs') {
+        const d = tabs.create(payload.accountId, payload.platform, { url: payload.url });
+        broadcast();
+        return send(200, d);
+      }
+      if (seg[0] === 'tabs' && seg[1]) {
+        const id = seg[1];
+        if (req.method === 'DELETE' && seg.length === 2) { tabs.close(id); broadcast(); return send(200, { ok: true }); }
+        if (req.method === 'POST' && seg[2] === 'activate') { tabs.activate(id); broadcast(); return send(200, { ok: true }); }
+        if (req.method === 'POST' && seg[2] === 'navigate') {
+          const t = tabs.get(id);
+          await t.view.webContents.loadURL(payload.url);
+          return send(200, tabs.describe(t));
+        }
+        if (req.method === 'POST' && seg[2] === 'eval') {
+          const t = tabs.get(id);
+          const v = await t.view.webContents.executeJavaScript(payload.js, true);
+          return send(200, { result: v });
+        }
+        if (req.method === 'POST' && seg[2] === 'text') {
+          const t = tabs.get(id);
+          const v = await t.view.webContents.executeJavaScript('document.body ? document.body.innerText : ""', true);
+          return send(200, { text: v });
+        }
+        if (req.method === 'POST' && seg[2] === 'screenshot') {
+          const r = await tabs.screenshot(id, payload.path);
+          return send(200, r);
+        }
+        if (req.method === 'POST' && seg[2] === 'probe') {
+          const t = tabs.get(id);
+          const r = await tabs.probe(id, payload.selectors || {});
+          return send(200, r);
+        }
+        if (req.method === 'GET' && seg[2] === 'state') {
+          const t = tabs.get(id);
+          return send(200, tabs.describe(t));
+        }
+      }
+      return send(404, { error: 'not found' });
+    } catch (e) {
+      return send(500, { error: e.message });
+    }
+  });
+  return new Promise(resolve => {
+    controlServer.listen(0, '127.0.0.1', () => {
+      const port = controlServer.address().port;
+      controlInfo = { port, token, pid: process.pid, started_at: new Date().toISOString() };
+      const dir = baseDir();
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'control.json'), JSON.stringify(controlInfo, null, 2), 'utf8');
+      console.log(`[control] http://127.0.0.1:${port} (token written to control.json)`);
+      resolve(controlInfo);
+    });
+  });
+}
+
+// ---------------- 冒烟测试（--smoke） ----------------
+async function smoke() {
+  const out = { started_at: new Date().toISOString(), checks: {} };
+  const ok = (name, cond, detail) => { out.checks[name] = { ok: !!cond, detail }; return !!cond; };
+
+  const a = tabs.create('smoke-a', 'chatgpt', { url: 'about:blank' });
+  const b = tabs.create('smoke-b', 'chatgpt', { url: 'about:blank' });
+  ok('two_tabs_same_platform', tabs.list().length === 2 && a.platform === b.platform, tabs.list().map(t => `${t.id}:${t.accountId}:${t.partition}`));
+  ok('distinct_partitions', a.partition !== b.partition && a.partition === 'persist:acct-smoke-a' && b.partition === 'persist:acct-smoke-b', [a.partition, b.partition]);
+
+  const sesA = session.fromPartition(a.partition);
+  const sesB = session.fromPartition(b.partition);
+  await sesA.cookies.set({ url: 'https://example.com', name: 'iso', value: 'A', expirationDate: Math.floor(Date.now() / 1000) + 3600 });
+  const gotA = await sesA.cookies.get({ url: 'https://example.com', name: 'iso' });
+  const gotB = await sesB.cookies.get({ url: 'https://example.com', name: 'iso' });
+  ok('cookie_isolated', gotA.length === 1 && gotB.length === 0, { A: gotA.length, B: gotB.length });
+  await sesA.cookies.remove('https://example.com', 'iso');
+
+  // 控制 API
+  if (controlInfo) {
+    const res = await fetch(`http://127.0.0.1:${controlInfo.port}/health`, { headers: { authorization: `Bearer ${controlInfo.token}` } });
+    const j = await res.json();
+    ok('control_api_health', res.status === 200 && j.ok === true, j);
+    const res401 = await fetch(`http://127.0.0.1:${controlInfo.port}/health`);
+    ok('control_api_requires_token', res401.status === 401, res401.status);
+  }
+
+  const pass = Object.values(out.checks).every(c => c.ok);
+  out.passed = pass;
+  out.finished_at = new Date().toISOString();
+  const p = path.join(baseDir(), 'smoke-result.json');
+  fs.mkdirSync(baseDir(), { recursive: true });
+  fs.writeFileSync(p, JSON.stringify(out, null, 2), 'utf8');
+  console.log('SMOKE_RESULT ' + JSON.stringify(out));
+  return pass;
+}
+
+app.whenReady().then(async () => {
+  accounts = new Accounts();
+  createWindow();
+  tabs = new TabManager(win, accounts, { onChange: broadcast });
+  registerIpc();
+  await startControlApi();
+  broadcast();
+
+  if (SMOKE) {
+    let pass = false;
+    try { pass = await smoke(); } catch (e) { console.error('SMOKE_ERROR', e); }
+    setTimeout(() => app.exit(pass ? 0 : 1), 300);
+  }
+});
+
+app.on('window-all-closed', () => { app.quit(); });
+app.on('before-quit', () => { if (controlServer) try { controlServer.close(); } catch {} });

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <title>AI DevTeam</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="tabbar">
+    <div id="tabs"></div>
+    <button id="new-tab" title="新建账号标签">＋</button>
+    <div id="spacer"></div>
+    <span id="brand">AI DevTeam</span>
+  </div>
+  <div id="empty">
+    <h2>还没有标签</h2>
+    <p>点右上角 ＋ 选择平台与账号，即可在同一窗口里打开多个账号标签。</p>
+    <p class="hint">每个标签使用独立的 session partition，同一网站登录不同账号互不串号。</p>
+  </div>
+  <dialog id="dlg">
+    <form method="dialog" id="newtab-form">
+      <h3>新建账号标签</h3>
+      <label>平台
+        <select id="f-platform"></select>
+      </label>
+      <label>账号标识
+        <input id="f-account" placeholder="例如 chatgpt-work / chatgpt-test" pattern="[a-z0-9][a-z0-9_-]{0,31}" required />
+      </label>
+      <div class="row">
+        <button value="cancel">取消</button>
+        <button id="f-create" value="default" type="submit">创建</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="renderer.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "ai-devteam-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI DevTeam Desktop — Windows shell with embedded Chromium, multi-account tabs",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "smoke": "electron . --smoke"
+  },
+  "devDependencies": {
+    "electron": "45.8.3"
+  }
+}

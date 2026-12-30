@@ -1,0 +1,29 @@
+:root { --bg: #0f1115; --bar: #161a22; --tab: #1d222c; --tab-active: #2b3340; --fg: #e6e8ee; --muted: #8b93a7; --accent: #4f8cff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px/1.4 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; }
+#tabbar { position: fixed; top: 0; left: 0; right: 0; height: 44px; display: flex; align-items: center; gap: 4px; padding: 0 8px; background: var(--bar); border-bottom: 1px solid #232833; z-index: 10; }
+#tabs { display: flex; gap: 4px; overflow-x: auto; max-width: calc(100vw - 160px); }
+.tab { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 10px; background: var(--tab); border-radius: 7px; cursor: pointer; white-space: nowrap; color: var(--muted); }
+.tab.active { background: var(--tab-active); color: var(--fg); }
+.tab .t-label em { font-style: normal; opacity: .55; margin-left: 4px; }
+.tab .x { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; padding: 0 2px; }
+.tab .x:hover { color: #fff; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.dot.p-chatgpt { background: #10a37f; }
+.dot.p-gemini { background: #8ab4f8; }
+.dot.p-doubao { background: #ff6b6b; }
+#new-tab { border: 0; background: #232a36; color: var(--fg); width: 28px; height: 28px; border-radius: 6px; cursor: pointer; font-size: 16px; }
+#new-tab:hover { background: var(--accent); }
+#spacer { flex: 1; }
+#brand { color: var(--muted); font-size: 12px; letter-spacing: .4px; }
+#empty { position: fixed; inset: 44px 0 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--muted); }
+#empty h2 { margin: 0; color: var(--fg); font-weight: 500; }
+#empty .hint { font-size: 12px; opacity: .8; }
+dialog { background: #1b2029; color: var(--fg); border: 1px solid #2b3340; border-radius: 10px; padding: 18px 20px; width: 340px; }
+dialog::backdrop { background: rgba(0, 0, 0, .5); }
+dialog h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+dialog label { display: block; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
+dialog select, dialog input { display: block; width: 100%; margin-top: 4px; padding: 7px 8px; background: #0f1319; color: var(--fg); border: 1px solid #2b3340; border-radius: 6px; font-size: 13px; }
+dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+dialog button { padding: 6px 14px; border-radius: 6px; border: 0; cursor: pointer; background: #2b3340; color: var(--fg); }
+dialog button#f-create { background: var(--accent); color: #fff; }
