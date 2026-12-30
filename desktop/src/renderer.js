@@ -2,12 +2,8 @@
 const $ = (s) => document.querySelector(s);
 const tabsEl = $('#tabs');
 const emptyEl = $('#empty');
-const dlg = $('#dlg');
-const fPlatform = $('#f-platform');
-const fAccount = $('#f-account');
 
 let state = { tabs: [], accounts: [], activeId: null };
-let platforms = {};
 
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
@@ -36,27 +32,6 @@ async function refresh() {
 
 window.api.onChanged((data) => { state = { ...state, ...data }; render(); });
 
-$('#new-tab').addEventListener('click', async () => {
-  const info = await window.api.info();
-  platforms = info.platforms;
-  fPlatform.innerHTML = Object.entries(platforms).map(([k, v]) => `<option value="${esc(k)}">${esc(v.label)}</option>`).join('');
-  fAccount.value = '';
-  dlg.showModal();
-});
-
-$('#newtab-form').addEventListener('submit', async (e) => {
-  if (e.submitter && e.submitter.value === 'cancel') return;
-  e.preventDefault();
-  const platform = fPlatform.value;
-  const accountId = fAccount.value.trim().toLowerCase();
-  if (!accountId) return;
-  try {
-    await window.api.create(accountId, platform);
-    dlg.close();
-    await refresh();
-  } catch (err) {
-    alert('创建失败: ' + err.message);
-  }
-});
+$('#new-tab').addEventListener('click', () => { window.api.newtabOpen(); });
 
 refresh();

@@ -45,17 +45,46 @@ function broadcast() {
   }
 }
 
+function openNewTabDialog() {
+  const dlg = new BrowserWindow({
+    width: 460, height: 430, parent: win, modal: true, resizable: false,
+    title: '新建账号标签', backgroundColor: '#1b2029',
+    webPreferences: {
+      preload: path.join(__dirname, 'newtab-preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true,
+    },
+  });
+  dlg.setMenuBarVisibility(false);
+  dlg.loadFile(path.join(__dirname, 'newtab.html'));
+  return true;
+}
+
 function registerIpc() {
   ipcMain.handle('tabs:list', () => ({ tabs: tabs.list(), accounts: accounts.list(), activeId: tabs.activeId }));
-  ipcMain.handle('tabs:create', (_e, { accountId, platform, url }) => {
-    const d = tabs.create(accountId, platform, { url });
+  ipcMain.handle('tabs:create', (_e, { accountId, platform, url, extraHosts }) => {
+    const d = tabs.create(accountId, platform, { url, extraHosts });
     broadcast();
     return d;
   });
   ipcMain.handle('tabs:close', (_e, id) => { const ok = tabs.close(id); broadcast(); return ok; });
   ipcMain.handle('tabs:activate', (_e, id) => { tabs.activate(id); broadcast(); return true; });
   ipcMain.handle('accounts:list', () => accounts.list());
-  ipcMain.handle('app:info', () => ({ baseDir: baseDir(), platforms: Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [k, { label: v.label, url: v.url }])) }));
+  ipcMain.handle('app:info', () => ({ baseDir: baseDir(), platforms: Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [k, { label: v.label, url: v.url, group: v.group || '' }])) }));
+  // 新建标签弹窗（独立窗口，避免被 WebContentsView 盖住）
+  ipcMain.handle('newtab:open', () => openNewTabDialog());
+  ipcMain.handle('newtab:platforms', () => Object.entries(PLATFORMS).map(([k, v]) => ({ key: k, label: v.label, group: v.group || '', url: v.url })));
+  ipcMain.handle('newtab:create', (e, payload) => {
+    const d = tabs.create(payload.accountId, payload.platform, { url: payload.url });
+    broadcast();
+    const w = require('electron').BrowserWindow.fromWebContents(e.sender);
+    if (w && !w.isDestroyed()) w.close();
+    return d;
+  });
+  ipcMain.handle('newtab:cancel', (e) => {
+    const w = require('electron').BrowserWindow.fromWebContents(e.sender);
+    if (w && !w.isDestroyed()) w.close();
+    return true;
+  });
 }
 
 // ---------------- 本地控制 API（127.0.0.1 + token，M-10） ----------------

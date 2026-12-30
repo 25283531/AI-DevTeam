@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <title>新建账号标签</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="dialog-page">
+  <form id="form">
+    <h3>新建账号标签</h3>
+    <label>平台
+      <select id="platform"></select>
+    </label>
+    <label id="url-row" style="display:none">自定义 URL（https://…）
+      <input id="url" placeholder="https://example.com/chat" />
+    </label>
+    <label>账号标识
+      <input id="account" placeholder="例如 chatgpt-work / chatgpt-test" pattern="[a-z0-9][a-z0-9_-]{0,31}" required />
+    </label>
+    <p class="hint">每个账号标识对应一个独立 partition（persist:acct-&lt;id&gt;），同站点多账号互不串号。</p>
+    <div class="row">
+      <button type="button" id="cancel">取消</button>
+      <button type="submit" id="create">创建</button>
+    </div>
+    <p class="err" id="err"></p>
+  </form>
+  <script src="newtab.js"></script>
+</body>
+</html>

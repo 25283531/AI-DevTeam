@@ -27,7 +27,13 @@ class TabManager {
   }
 
   create(accountId, platform, opts = {}) {
-    if (!PLATFORMS[platform]) throw new Error(`unknown platform: ${platform}`);
+    const pdef = PLATFORMS[platform];
+    if (!pdef) throw new Error(`unknown platform: ${platform}`);
+    if (platform === 'custom' && !opts.url) throw new Error('custom platform requires url');
+    let extraHosts = opts.extraHosts || [];
+    if (platform === 'custom') {
+      try { extraHosts = [new URL(opts.url).hostname.toLowerCase()]; } catch { throw new Error('invalid url'); }
+    }
     this.accounts.ensure(accountId, platform);
     const partition = this.accounts.partitionOf(accountId);
     const id = 'tab-' + crypto.randomBytes(4).toString('hex');
@@ -47,23 +53,23 @@ class TabManager {
 
     // 导航白名单（M-11）
     view.webContents.on('will-navigate', (e, url) => {
-      if (!hostAllowed(url, platform)) {
+      if (!hostAllowed(url, platform, extraHosts)) {
         console.warn(`[nav] blocked ${url} (platform=${platform})`);
         e.preventDefault();
       }
     });
     view.webContents.setWindowOpenHandler(({ url }) => {
-      if (hostAllowed(url, platform)) {
+      if (hostAllowed(url, platform, extraHosts)) {
         view.webContents.loadURL(url);
       }
       return { action: 'deny' };
     });
 
-    const tab = { id, accountId, platform, view, partition, createdAt: Date.now() };
+    const tab = { id, accountId, platform, view, partition, extraHosts, createdAt: Date.now() };
     this.tabs.set(id, tab);
     this.activate(id);
 
-    const target = opts.url || PLATFORMS[platform].url;
+    const target = opts.url || pdef.url;
     if (target && target !== 'about:blank') {
       view.webContents.loadURL(target).catch(err => console.warn('[nav] load error:', err.message));
     }
