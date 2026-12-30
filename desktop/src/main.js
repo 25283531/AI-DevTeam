@@ -131,6 +131,36 @@ function startControlApi() {
           const r = await tabs.screenshot(id, payload.path);
           return send(200, r);
         }
+        if (req.method === 'POST' && seg[2] === 'type') {
+          // 用 CDP Input.insertText 输入（会触发 beforeinput/input，前端框架可感知）
+          const t = tabs.get(id);
+          const wc = t.view.webContents;
+          wc.focus();
+          if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
+          await wc.debugger.sendCommand('Input.insertText', { text: payload.text || '' });
+          return send(200, { ok: true, chars: (payload.text || '').length });
+        }
+        if (req.method === 'POST' && seg[2] === 'enter') {
+          const t = tabs.get(id);
+          const wc = t.view.webContents;
+          wc.focus();
+          if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
+          await wc.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'rawKeyDown', windowsVirtualKeyCode: 13, key: 'Enter', code: 'Enter', text: '\r' });
+          await wc.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'char', text: '\r' });
+          await wc.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', windowsVirtualKeyCode: 13, key: 'Enter', code: 'Enter' });
+          return send(200, { ok: true });
+        }
+        if (req.method === 'POST' && seg[2] === 'key') {
+          const t = tabs.get(id);
+          const wc = t.view.webContents;
+          wc.focus();
+          const key = payload.key || 'Enter';
+          const code = payload.code || key;
+          wc.sendInputEvent({ type: 'keyDown', keyCode: key });
+          if (key === 'Enter') wc.sendInputEvent({ type: 'char', keyCode: '\r' });
+          wc.sendInputEvent({ type: 'keyUp', keyCode: key });
+          return send(200, { ok: true, key, code });
+        }
         if (req.method === 'POST' && seg[2] === 'probe') {
           const t = tabs.get(id);
           const r = await tabs.probe(id, payload.selectors || {});
