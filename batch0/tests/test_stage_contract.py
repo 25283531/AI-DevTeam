@@ -114,6 +114,21 @@ class StageContractTest(unittest.TestCase):
         contract["verify_commands"] = [{"cmd": "npm test", "expect_exit": 0, "timeout_s": 12.5}]
         self.assertEqual(validate_stage_contract(contract), [])
 
+    # --- 小江复审残留: timeout_s must be finite and capped
+    def test_timeout_s_rejects_non_finite_and_over_limit(self):
+        for bad in [float("nan"), float("inf"), float("-inf"), 0, -0.5,
+                    3601, 86400, 10 ** 400]:
+            contract = valid_contract()
+            contract["verify_commands"] = [{"cmd": "npm test", "timeout_s": bad}]
+            errors = validate_stage_contract(contract)
+            self.assertTrue(any("timeout_s" in e for e in errors), repr(bad))
+
+    def test_timeout_s_accepts_boundary_values(self):
+        for good in [1, 12.5, 3599, 3600]:
+            contract = valid_contract()
+            contract["verify_commands"] = [{"cmd": "npm test", "timeout_s": good}]
+            self.assertEqual(validate_stage_contract(contract), [], repr(good))
+
     # --- 小江 must-fix 5: developer constraints
     def test_developer_cannot_be_advisory_reviewer(self):
         contract = valid_contract()

@@ -106,8 +106,13 @@ function hostAllowed(urlStr, platform, extraHosts = []) {
   // extraHosts 不能放行私网目标）。完整范围见 netguard.js。
   if (isBlockedHost(host)) return false;
   if (AUTH_HOSTS.some(h => host === h || host.endsWith('.' + h))) return true;
-  const extra = (extraHosts || []).map(h => String(h).toLowerCase());
-  if (extra.some(h => host === h || host.endsWith('.' + h))) return true;
+  // extraHosts (custom platform's own host, derived in the main process)
+  // matches EXACTLY only: allowing subdomains would let any subdomain of
+  // the custom site (possibly attacker- or tenant-controlled, possibly
+  // resolving to a private address) inherit the whitelist.
+  const extra = (extraHosts || []).map(h =>
+    String(h).toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, ''));
+  if (extra.some(h => host === h)) return true;
   const p = PLATFORMS[platform];
   if (!p) return false;
   return p.hosts.some(h => host === h || host.endsWith('.' + h));

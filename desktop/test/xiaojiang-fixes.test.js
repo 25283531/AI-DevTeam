@@ -76,7 +76,7 @@ test('blocked hosts cover private/loopback/link-local/reserved/local names', () 
   ];
   for (const h of blocked) assert.equal(isBlockedHost(h), true, h);
   const publicHosts = ['chatgpt.com', '8.8.8.8', '1.1.1.1', '172.32.0.1',
-    '100.128.0.1', '2606:4700:4700::1111', '::ffff:808:808'];
+    '100.128.0.1', '2606:4700:4700::1111'];
   for (const h of publicHosts) assert.equal(isBlockedHost(h), false, h);
 });
 

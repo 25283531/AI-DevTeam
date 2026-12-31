@@ -143,6 +143,18 @@ class TabManager {
       if (!hostAllowed(url, tab.platform, tab.extraHosts)) {
         console.warn(`[nav] blocked ${url} (platform=${tab.platform})`);
         event.preventDefault();
+        return;
+      }
+      if (tab.platform === 'custom') {
+        // Redirect / in-page navigation hops only got the synchronous
+        // literal-host check above; a whitelisted name can still resolve
+        // (or rebind) to a private address. Cancel the hop and re-run
+        // the DNS check before loading it ourselves. Programmatic
+        // loadURL does not fire will-navigate, so this cannot loop.
+        event.preventDefault();
+        this._loadGuarded(tab, url).catch((err) => {
+          console.warn(`[nav] blocked ${url} (platform=custom): ${err.message}`);
+        });
       }
     };
     wc.on('will-navigate', guardNav);
@@ -214,8 +226,19 @@ class TabManager {
     return this.describe(tab);
   }
 
-  reload(id) {
+  async reload(id) {
     const tab = this.get(id);
+    if (tab.platform === 'custom') {
+      // Re-check resolution before reloading: DNS may have rebound to a
+      // private address since the page first loaded.
+      const url = tab.view.webContents.getURL();
+      if (url && url !== 'about:blank') {
+        if (!hostAllowed(url, tab.platform, tab.extraHosts)) {
+          throw new Error(`navigation blocked by platform whitelist: ${url}`);
+        }
+        await assertResolvesPublic(url, this.resolveHost || undefined);
+      }
+    }
     tab.view.webContents.reload();
     return true;
   }

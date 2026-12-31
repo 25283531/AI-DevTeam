@@ -93,24 +93,21 @@ function isBlockedIPv6(ip) {
   const g = expandIPv6(ip);
   if (!g) return true; // fail closed
   const [a, b] = g;
-  if (g.every((x) => x === 0)) return true;                    // :: unspecified
-  if (g.slice(0, 7).every((x) => x === 0) && g[7] === 1) return true; // ::1 loopback
-  if ((a & 0xfe00) === 0xfc00) return true;                    // fc00::/7 unique-local
-  if ((a & 0xffc0) === 0xfe80) return true;                    // fe80::/10 link-local
-  if ((a & 0xff00) === 0xff00) return true;                    // ff00::/8 multicast
-  if (a === 0x2001 && b === 0x0db8) return true;               // 2001:db8::/32 documentation
-  if (a === 0x0100 && (b & 0xffc0) === 0) return true;         // 100::/64 discard-only (approx /64 head)
-  // IPv4-mapped ::ffff:a.b.c.d and 6to4 2002::/16 embedding a blocked IPv4.
-  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) {
-    return isBlockedIPv4(`${g[6] >> 8}.${g[6] & 0xff}.${g[7] >> 8}.${g[7] & 0xff}`);
-  }
-  if (a === 0x2002) {
-    return isBlockedIPv4(`${b >> 8}.${b & 0xff}.${g[2] >> 8}.${g[2] & 0xff}`);
-  }
-  // NAT64 well-known prefix 64:ff9b::/96 embedding a blocked IPv4.
-  if (a === 0x0064 && b === 0xff9b && g.slice(2, 6).every((x) => x === 0)) {
-    return isBlockedIPv4(`${g[6] >> 8}.${g[6] & 0xff}.${g[7] >> 8}.${g[7] & 0xff}`);
-  }
+  // Fail-closed allowlist: only global unicast 2000::/3 may pass. This
+  // covers every non-public range outside it in one rule — ::/128
+  // unspecified, ::1/128 loopback, ::ffff:0:0/96 IPv4-mapped (incl.
+  // ::ffff:127.0.0.1), 64:ff9b::/96 + 64:ff9b:1::/48 NAT64, 100::/64
+  // discard-only, 5f00::/16 SRv6 SIDs, fc00::/7 unique-local,
+  // fe80::/10 link-local, fec0::/10 site-local (deprecated) and
+  // ff00::/8 multicast — instead of enumerating them and missing some.
+  if ((a & 0xe000) !== 0x2000) return true;
+  // Special-purpose ranges inside 2000::/3 (RFC 6890 registry):
+  if (a === 0x2001 && b < 0x0200) return true;   // 2001::/23 IETF protocol
+  // assignments: Teredo 2001::/32, benchmarking 2001:2::/48, ORCHIDv2
+  // 2001:20::/28, AMT/AS112/Drone-remote-id etc.
+  if (a === 0x2001 && b === 0x0db8) return true; // 2001:db8::/32 documentation
+  if (a === 0x2002) return true;                 // 2002::/16 6to4 (embeds IPv4)
+  if (a === 0x3fff && (b & 0xf000) === 0) return true; // 3fff::/20 documentation
   return false;
 }
 

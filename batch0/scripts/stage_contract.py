@@ -15,6 +15,7 @@ Rules are intentionally deterministic and fail closed:
 from __future__ import annotations
 
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -22,6 +23,9 @@ LOCAL_ADAPTER_KINDS = {"cli", "api_local"}
 KNOWN_ADAPTER_KINDS = LOCAL_ADAPTER_KINDS | {"browser", "api"}
 DEVELOPER_ADAPTER_KINDS = LOCAL_ADAPTER_KINDS | {"api"}
 REVIEWER_KINDS = {"required", "advisory"}
+# A single verify command may run at most one hour; anything longer is a
+# contract error, not a licence to hang the stage indefinitely.
+MAX_TIMEOUT_S = 3600
 
 
 def _is_nonempty_str(value):
@@ -142,8 +146,13 @@ def validate_stage_contract(contract):
             if "timeout_s" in command:
                 timeout_s = command["timeout_s"]
                 if (not isinstance(timeout_s, (int, float))
-                        or isinstance(timeout_s, bool) or timeout_s <= 0):
-                    errors.append(f"{prefix}.timeout_s must be a positive number")
+                        or isinstance(timeout_s, bool)
+                        or timeout_s <= 0
+                        or timeout_s > MAX_TIMEOUT_S
+                        or not math.isfinite(timeout_s)):
+                    errors.append(
+                        f"{prefix}.timeout_s must be a finite positive number "
+                        f"no greater than {MAX_TIMEOUT_S}")
 
     return errors
 
