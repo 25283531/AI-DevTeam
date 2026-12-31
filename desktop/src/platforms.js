@@ -96,12 +96,26 @@ const PLATFORMS = {
   },
 };
 
+// Canonical host form for exact matching: lowercase, no trailing root dot,
+// no IPv6 brackets (URL.hostname keeps them: '[2606:...]'), and IPv6
+// literals compressed via the URL parser so expanded and compressed
+// spellings of the same address compare equal.
+function normalizeHost(raw) {
+  let h = String(raw).trim().toLowerCase().replace(/\.$/, '');
+  if (h.startsWith('[') && h.endsWith(']')) h = h.slice(1, -1);
+  if (h.includes(':')) {
+    try { h = new URL(`https://[${h}]/`).hostname.replace(/^\[|\]$/g, ''); }
+    catch { /* unparseable: keep as-is, exact match will simply fail */ }
+  }
+  return h;
+}
+
 function hostAllowed(urlStr, platform, extraHosts = []) {
   let u;
   try { u = new URL(urlStr); } catch { return false; }
   if (u.protocol === 'about:') return true;
   if (u.protocol !== 'https:') return false;           // 拒绝 http / file / chrome 等
-  const host = u.hostname.toLowerCase().replace(/\.$/, '');
+  const host = normalizeHost(u.hostname);
   // 拒绝内网/回环/链路本地/保留地址与本地域名（custom 平台同样适用，
   // extraHosts 不能放行私网目标）。完整范围见 netguard.js。
   if (isBlockedHost(host)) return false;
@@ -110,8 +124,7 @@ function hostAllowed(urlStr, platform, extraHosts = []) {
   // matches EXACTLY only: allowing subdomains would let any subdomain of
   // the custom site (possibly attacker- or tenant-controlled, possibly
   // resolving to a private address) inherit the whitelist.
-  const extra = (extraHosts || []).map(h =>
-    String(h).toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, ''));
+  const extra = (extraHosts || []).map(normalizeHost);
   if (extra.some(h => host === h)) return true;
   const p = PLATFORMS[platform];
   if (!p) return false;
