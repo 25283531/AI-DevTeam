@@ -586,6 +586,7 @@ Batch 0 详细执行文档：`docs/batch0-execution-plan.md`。
 |------|------|---------|------|
 | v1.0-draft | 2026-12-30 | 由方案稿冻结为立项文档 | — |
 | **v1.0-draft-r2** | 2026-12-30 | 合入三方评审：L5→required/advisory 分级；verdict 四值；P2 阻断条件收窄；新增 rubric / 重跑约束 / Kill Criteria / AC-16~19；Batch 0 扩充至 B0-14 + S0 安全项；路线图改 Phase 重排；安全红线 M-01~M-15 与最低隔离写入；页眉删"独立执行节点"；开源表补 License 列；ADR-002 拆 002a/002b 并加"备选"列 | 待批准 |
+| **v1.0-draft-r3** | 2026-12-30 | **交付形态变更（用户要求）**：v1.0 = Windows 桌面应用（Electron 内嵌 Chromium、多账号标签隔离）+ 内核 CLI；§3.1 增桌面壳、§3.2 改为不做远程 Web 工作台、§9 选型加 Electron/React、§10 P1 加桌面壳最小版、P4 改壳内适配器、P5 改安装包；新增 ADR-009，废止 ADR-008；配套设计 `deliverables/gstack/design-desktop-shell-ai-devteam-2026-12-30.md` | 待用户确认 D-1~D-3 |
 
 ---
 
