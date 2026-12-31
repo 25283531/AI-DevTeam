@@ -14,14 +14,17 @@ let tabs = null;
 let accounts = null;
 let controlServer = null;
 let controlInfo = null;
+let initialNewTabPlatform = null;
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1280,
-    height: 800,
+    width: 1440,
+    height: 900,
+    minWidth: 1100,
+    minHeight: 700,
     show: !SMOKE,
     title: 'AI DevTeam',
-    backgroundColor: '#0f1115',
+    backgroundColor: '#101418',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -30,25 +33,26 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, 'index.html'));
-  win.on('resize', () => {
-    if (tabs) {
-      const [w, h] = win.getContentSize();
-      tabs.setLayout({ x: 0, y: TAB_BAR_H, width: w, height: Math.max(0, h - TAB_BAR_H) });
-    }
-  });
+  // WebContentsView bounds are reported by the renderer from #webview-slot,
+  // so sidebar/inspector/alert layout changes stay in sync with the shell UI.
   win.on('closed', () => { win = null; });
 }
 
 function broadcast() {
   if (win && !win.isDestroyed()) {
-    win.webContents.send('tabs:changed', { tabs: tabs ? tabs.list() : [], accounts: accounts ? accounts.list() : [] });
+    win.webContents.send('tabs:changed', {
+      tabs: tabs ? tabs.list() : [],
+      accounts: accounts ? accounts.list() : [],
+      activeId: tabs ? tabs.activeId : null,
+    });
   }
 }
 
-function openNewTabDialog() {
+function openNewTabDialog(platform = null) {
+  initialNewTabPlatform = platform;
   const dlg = new BrowserWindow({
-    width: 460, height: 430, parent: win, modal: true, resizable: false,
-    title: '新建账号标签', backgroundColor: '#1b2029',
+    width: 560, height: 640, parent: win, modal: true, resizable: false,
+    title: '新建账号会话', backgroundColor: '#1a2027',
     webPreferences: {
       preload: path.join(__dirname, 'newtab-preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
@@ -61,20 +65,24 @@ function openNewTabDialog() {
 
 function registerIpc() {
   ipcMain.handle('tabs:list', () => ({ tabs: tabs.list(), accounts: accounts.list(), activeId: tabs.activeId }));
-  ipcMain.handle('tabs:create', (_e, { accountId, platform, url, extraHosts }) => {
-    const d = tabs.create(accountId, platform, { url, extraHosts });
+  ipcMain.handle('tabs:create', (_e, { accountId, platform, url, extraHosts, role }) => {
+    const d = tabs.create(accountId, platform, { url, extraHosts, role });
     broadcast();
     return d;
   });
   ipcMain.handle('tabs:close', (_e, id) => { const ok = tabs.close(id); broadcast(); return ok; });
-  ipcMain.handle('tabs:activate', (_e, id) => { tabs.activate(id); broadcast(); return true; });
+  ipcMain.handle('tabs:activate', (_e, id) => { const ok = tabs.activate(id); broadcast(); return ok; });
+  ipcMain.handle('tabs:reload', (_e, id) => tabs.reload(id));
+  ipcMain.handle('tabs:probe', async (_e, id) => { const result = await tabs.probe(id); broadcast(); return result; });
+  ipcMain.on('layout:update', (_e, bounds) => { if (tabs) tabs.setLayout(bounds); });
   ipcMain.handle('accounts:list', () => accounts.list());
   ipcMain.handle('app:info', () => ({ baseDir: baseDir(), platforms: Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [k, { label: v.label, url: v.url, group: v.group || '' }])) }));
   // 新建标签弹窗（独立窗口，避免被 WebContentsView 盖住）
-  ipcMain.handle('newtab:open', () => openNewTabDialog());
+  ipcMain.handle('newtab:open', (_e, platform) => openNewTabDialog(platform));
+  ipcMain.handle('newtab:initial-platform', () => initialNewTabPlatform);
   ipcMain.handle('newtab:platforms', () => Object.entries(PLATFORMS).map(([k, v]) => ({ key: k, label: v.label, group: v.group || '', url: v.url })));
   ipcMain.handle('newtab:create', (e, payload) => {
-    const d = tabs.create(payload.accountId, payload.platform, { url: payload.url });
+    const d = tabs.create(payload.accountId, payload.platform, { url: payload.url, role: payload.role });
     broadcast();
     const w = require('electron').BrowserWindow.fromWebContents(e.sender);
     if (w && !w.isDestroyed()) w.close();
@@ -104,7 +112,7 @@ function startControlApi() {
       if (req.method === 'GET' && url.pathname === '/health') return send(200, { ok: true, tabs: tabs.list().length, accounts: accounts.list().length });
       if (req.method === 'GET' && url.pathname === '/tabs') return send(200, { tabs: tabs.list() });
       if (req.method === 'POST' && url.pathname === '/tabs') {
-        const d = tabs.create(payload.accountId, payload.platform, { url: payload.url });
+        const d = tabs.create(payload.accountId, payload.platform, { url: payload.url, role: payload.role });
         broadcast();
         return send(200, d);
       }

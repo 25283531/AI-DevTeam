@@ -1,43 +1,62 @@
 'use strict';
 // 标签管理：每个标签 = 一个 WebContentsView + 独立 session partition（同站点多账号隔离）
-const { WebContentsView, session } = require('electron');
+const { WebContentsView } = require('electron');
 const crypto = require('crypto');
 const { PLATFORMS, hostAllowed } = require('./platforms');
 
-const TAB_BAR_H = 44;
+const TAB_BAR_H = 48;
+const HEALTH_LABELS = {
+  AUTH_OK: '已登录',
+  AUTH_EXPIRED: '登录失效',
+  CHALLENGE: '需验证',
+  UI_CHANGED: '界面变化',
+  NETWORK_ERROR: '网络错误',
+  UNKNOWN: '未检查',
+};
 
 class TabManager {
   constructor(win, accounts, opts = {}) {
     this.win = win;
     this.accounts = accounts;
-    this.tabs = new Map();       // tabId -> {id, accountId, platform, view, createdAt}
+    this.tabs = new Map();
     this.activeId = null;
-    this.layout = opts.layout || { x: 0, y: TAB_BAR_H, width: 0, height: 0 };
+    this.layout = opts.layout || { x: 208, y: TAB_BAR_H, width: 912, height: 824 };
     this.onChange = opts.onChange || (() => {});
   }
 
   setLayout(bounds) {
-    this.layout = bounds;
-    for (const t of this.tabs.values()) t.view.setBounds(bounds);
-  }
-
-  _bounds() {
-    const [w, h] = this.win.getContentSize();
-    return { x: 0, y: TAB_BAR_H, width: w, height: Math.max(0, h - TAB_BAR_H) };
+    if (!bounds) return;
+    this.layout = {
+      x: Math.max(0, Math.round(bounds.x || 0)),
+      y: Math.max(0, Math.round(bounds.y || 0)),
+      width: Math.max(0, Math.round(bounds.width || 0)),
+      height: Math.max(0, Math.round(bounds.height || 0)),
+    };
+    for (const tab of this.tabs.values()) tab.view.setBounds(this.layout);
   }
 
   create(accountId, platform, opts = {}) {
     const pdef = PLATFORMS[platform];
     if (!pdef) throw new Error(`unknown platform: ${platform}`);
     if (platform === 'custom' && !opts.url) throw new Error('custom platform requires url');
+
+    const account = this.accounts.ensure(accountId, platform, opts.role || 'advisory');
+    const existing = [...this.tabs.values()].find(
+      (tab) => tab.accountId === accountId && tab.platform === platform,
+    );
+    if (existing) {
+      this.activate(existing.id);
+      return this.describe(existing);
+    }
+
     let extraHosts = opts.extraHosts || [];
     if (platform === 'custom') {
-      try { extraHosts = [new URL(opts.url).hostname.toLowerCase()]; } catch { throw new Error('invalid url'); }
+      try { extraHosts = [new URL(opts.url).hostname.toLowerCase()]; }
+      catch { throw new Error('invalid url'); }
     }
-    this.accounts.ensure(accountId, platform);
+
     const partition = this.accounts.partitionOf(accountId);
     const id = 'tab-' + crypto.randomBytes(4).toString('hex');
-
     const view = new WebContentsView({
       webPreferences: {
         partition,
@@ -49,64 +68,115 @@ class TabManager {
       },
     });
     this.win.contentView.addChildView(view);
-    view.setBounds(this._bounds());
+    view.setBounds(this.layout);
 
-    // 导航白名单（M-11）
-    view.webContents.on('will-navigate', (e, url) => {
-      if (!hostAllowed(url, platform, extraHosts)) {
-        console.warn(`[nav] blocked ${url} (platform=${platform})`);
-        e.preventDefault();
-      }
-    });
-    view.webContents.setWindowOpenHandler(({ url }) => {
-      if (hostAllowed(url, platform, extraHosts)) {
-        view.webContents.loadURL(url);
-      }
-      return { action: 'deny' };
-    });
-
-    const tab = { id, accountId, platform, view, partition, extraHosts, createdAt: Date.now() };
+    const tab = {
+      id,
+      accountId,
+      platform,
+      platformLabel: pdef.label,
+      role: account.role || opts.role || 'advisory',
+      view,
+      partition,
+      extraHosts,
+      health: { state: 'UNKNOWN', label: HEALTH_LABELS.UNKNOWN, checkedAt: null },
+      createdAt: Date.now(),
+    };
     this.tabs.set(id, tab);
+    this._bindEvents(tab);
     this.activate(id);
 
     const target = opts.url || pdef.url;
     if (target && target !== 'about:blank') {
-      view.webContents.loadURL(target).catch(err => console.warn('[nav] load error:', err.message));
+      view.webContents.loadURL(target).catch((err) => {
+        tab.health = {
+          state: 'NETWORK_ERROR',
+          label: HEALTH_LABELS.NETWORK_ERROR,
+          error: err.message,
+          checkedAt: new Date().toISOString(),
+        };
+        this.onChange();
+      });
     }
     this.onChange();
     return this.describe(tab);
   }
 
+  _bindEvents(tab) {
+    const wc = tab.view.webContents;
+    wc.on('will-navigate', (event, url) => {
+      if (!hostAllowed(url, tab.platform, tab.extraHosts)) {
+        console.warn(`[nav] blocked ${url} (platform=${tab.platform})`);
+        event.preventDefault();
+      }
+    });
+    wc.setWindowOpenHandler(({ url }) => {
+      if (hostAllowed(url, tab.platform, tab.extraHosts)) wc.loadURL(url);
+      return { action: 'deny' };
+    });
+    wc.on('did-start-loading', () => this.onChange());
+    wc.on('did-stop-loading', () => this.onChange());
+    wc.on('did-navigate', () => this.onChange());
+    wc.on('did-navigate-in-page', () => this.onChange());
+    wc.on('page-title-updated', () => this.onChange());
+    wc.on('did-fail-load', (_event, errorCode, errorDescription, _url, isMainFrame) => {
+      if (!isMainFrame || errorCode === -3) return;
+      tab.health = {
+        state: 'NETWORK_ERROR',
+        label: HEALTH_LABELS.NETWORK_ERROR,
+        error: `${errorCode} ${errorDescription}`,
+        checkedAt: new Date().toISOString(),
+      };
+      this.onChange();
+    });
+  }
+
   describe(tab) {
     const wc = tab.view.webContents;
     return {
-      id: tab.id, accountId: tab.accountId, platform: tab.platform, partition: tab.partition,
-      url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), active: tab.id === this.activeId,
+      id: tab.id,
+      accountId: tab.accountId,
+      platform: tab.platform,
+      platformLabel: tab.platformLabel,
+      role: tab.role,
+      partition: tab.partition,
+      url: wc.getURL(),
+      title: wc.getTitle(),
+      loading: wc.isLoading(),
+      active: tab.id === this.activeId,
+      health: tab.health,
     };
   }
 
   list() {
-    return [...this.tabs.values()].map(t => this.describe(t));
+    return [...this.tabs.values()].map((tab) => this.describe(tab));
   }
 
   get(id) {
-    const t = this.tabs.get(id);
-    if (!t) throw new Error(`no such tab: ${id}`);
-    return t;
+    const tab = this.tabs.get(id);
+    if (!tab) throw new Error(`no such tab: ${id}`);
+    return tab;
   }
 
   activate(id) {
-    if (!this.tabs.has(id)) return;
+    if (!this.tabs.has(id)) return false;
     this.activeId = id;
-    for (const [tid, t] of this.tabs) t.view.setVisible(tid === id);
+    for (const [tabId, tab] of this.tabs) tab.view.setVisible(tabId === id);
     this.onChange();
+    return true;
+  }
+
+  reload(id) {
+    const tab = this.get(id);
+    tab.view.webContents.reload();
+    return true;
   }
 
   close(id) {
-    const t = this.tabs.get(id);
-    if (!t) return false;
-    try { this.win.contentView.removeChildView(t.view); } catch {}
-    try { t.view.webContents.close(); } catch {}
+    const tab = this.tabs.get(id);
+    if (!tab) return false;
+    try { this.win.contentView.removeChildView(tab.view); } catch {}
+    try { tab.view.webContents.close(); } catch {}
     this.tabs.delete(id);
     if (this.activeId === id) {
       const next = [...this.tabs.keys()][0] || null;
@@ -118,45 +188,85 @@ class TabManager {
   }
 
   async screenshot(id, filePath) {
-    const t = this.get(id);
-    const img = await t.view.webContents.capturePage();
+    const tab = this.get(id);
+    const img = await tab.view.webContents.capturePage();
     require('fs').writeFileSync(filePath, img.toPNG());
     return { path: filePath, bytes: img.toPNG().length };
   }
 
   // 健康探针：五态（AUTH_OK / AUTH_EXPIRED / CHALLENGE / UI_CHANGED / NETWORK_ERROR）
   async probe(id, selectors = {}) {
-    const t = this.get(id);
-    const wc = t.view.webContents;
-    if (wc.isLoading()) await new Promise(r => wc.once('did-stop-loading', r));
+    const tab = this.get(id);
+    const wc = tab.view.webContents;
+    const defaults = PLATFORMS[tab.platform]?.selectors || {
+      input: ['textarea', "div[contenteditable='true']"],
+      send: ["button[type='submit']"],
+    };
+    const merged = {
+      input: selectors.input?.length ? selectors.input : defaults.input,
+      send: selectors.send?.length ? selectors.send : defaults.send,
+    };
+
+    if (wc.isLoading()) {
+      await Promise.race([
+        new Promise((resolve) => wc.once('did-stop-loading', resolve)),
+        new Promise((resolve) => setTimeout(resolve, 10000)),
+      ]);
+    }
+
     const url = wc.getURL();
     let info;
     try {
       info = await wc.executeJavaScript(`(() => {
-        const q = (sels) => (sels || []).some(s => { try { return !!document.querySelector(s) } catch { return false } });
+        const q = (sels) => (sels || []).some((s) => {
+          try { return !!document.querySelector(s); } catch { return false; }
+        });
         return {
           href: location.href,
           title: document.title,
           ready: document.readyState,
           text: (document.body ? document.body.innerText : '').slice(0, 4000),
           hasPassword: !!document.querySelector('input[type=password]'),
-          hasInput: q(${JSON.stringify(selectors.input || [])}),
-          hasSend: q(${JSON.stringify(selectors.send || [])}),
+          hasInput: q(${JSON.stringify(merged.input || [])}),
+          hasSend: q(${JSON.stringify(merged.send || [])}),
         };
       })()`, true);
     } catch (e) {
-      return { state: 'NETWORK_ERROR', url, error: e.message };
+      return this._setHealth(tab, {
+        state: 'NETWORK_ERROR', url, error: e.message,
+        hasInput: false, hasSend: false,
+      });
     }
+
     const text = (info.text || '').toLowerCase();
-    if (/captcha|verify you are human|人机验证|请完成验证|challenge/.test(text) || /\/challenge|\/captcha/.test(url)) {
-      return { state: 'CHALLENGE', url, title: info.title };
+    let state;
+    if (/captcha|verify you are human|人机验证|请完成验证/.test(text) || /\/challenge|\/captcha/.test(url)) {
+      state = 'CHALLENGE';
+    } else if (info.hasPassword || /\/(auth|login)\b/.test(url) || (/sign in|登录/.test(text.slice(0, 300)) && !info.hasInput)) {
+      state = 'AUTH_EXPIRED';
+    } else if (info.hasInput) {
+      state = 'AUTH_OK';
+    } else {
+      state = 'UI_CHANGED';
     }
-    if (info.hasPassword || /\/(auth|login)\b/.test(url) || /sign in|登录/.test(text.slice(0, 300)) && !info.hasInput) {
-      return { state: 'AUTH_EXPIRED', url, title: info.title };
-    }
-    if (info.hasInput) return { state: 'AUTH_OK', url, title: info.title };
-    return { state: 'UI_CHANGED', url, title: info.title };
+    return this._setHealth(tab, {
+      state,
+      url,
+      title: info.title,
+      hasInput: !!info.hasInput,
+      hasSend: !!info.hasSend,
+    });
+  }
+
+  _setHealth(tab, result) {
+    tab.health = {
+      ...result,
+      label: HEALTH_LABELS[result.state] || result.state,
+      checkedAt: new Date().toISOString(),
+    };
+    this.onChange();
+    return tab.health;
   }
 }
 
-module.exports = { TabManager, TAB_BAR_H };
+module.exports = { TabManager, TAB_BAR_H, HEALTH_LABELS };

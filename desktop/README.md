@@ -1,7 +1,9 @@
 # AI DevTeam Desktop（桌面壳最小版）
 
 Electron 内嵌 Chromium 的 Windows 桌面壳：**应用内多标签 + 每标签独立 `session partition`（同站点多账号隔离）**。
-对应 ADR-009；设计见 `deliverables/gstack/design-desktop-shell-ai-devteam-2026-12-30.md`。
+对应 ADR-009；架构设计见 `deliverables/gstack/design-desktop-shell-ai-devteam-2026-12-30.md`，UI 设计规范见 `desktop/DESIGN.md`。
+
+UI 采用 Fluent 2 为主体系，Carbon + Ant Design 处理账号、审查和证据等高密度区域：左侧导航、顶部账号标签栏、中间网页视图、右侧状态检查器和底部状态栏。账号标签显示平台、账号标识、required/advisory 角色与健康状态；新建账号默认 advisory，并阻止同一账号标识跨平台复用共用分区。
 
 ## 启动
 
@@ -10,6 +12,7 @@ cd desktop
 npm install                       # 若 electron 二进制未下载：
                                   # ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ node node_modules/electron/install.js
 npm start                         # 等价于 electron .
+npm test                          # UI/账号契约测试
 npm run smoke                     # 冒烟测试（无窗口）：两标签同平台 / partition 隔离 / cookie 隔离 / 控制 API 鉴权
 ```
 
@@ -17,7 +20,7 @@ npm run smoke                     # 冒烟测试（无窗口）：两标签同�
 
 ## 使用
 
-1. 点标签栏 `＋` → 选平台（chatgpt / gemini / doubao）→ 填**账号标识**（`[a-z0-9_-]{1,32}`，如 `chatgpt-work`、`chatgpt-test`）→ 创建。
+1. 点右上角“新建账号” → 选平台（核心平台 ChatGPT / Gemini / 豆包置顶）→ 填**账号标识**（`[a-z0-9_-]{1,32}`，如 `chatgpt-work`）→ 选择审查角色（默认 `advisory`）→ 创建。
 2. 标签内打开平台登录页，**手动登录**（首次登录是 `[MANUAL]` 步骤）。
 3. 同一平台再建一个不同账号标识的标签 → 两个账号各自独立 partition，互不串号。
 
@@ -36,7 +39,7 @@ npm run smoke                     # 冒烟测试（无窗口）：两标签同�
 |------|------|------|
 | GET | `/health` | `{ok, tabs, accounts}` |
 | GET | `/tabs` | 标签列表（含 partition / url / loading） |
-| POST | `/tabs` | `{accountId, platform, url?}` 新建标签 |
+| POST | `/tabs` | `{accountId, platform, url?, role?}` 新建标签；role 为 `required` 或 `advisory` |
 | DELETE | `/tabs/:id` | 关闭标签 |
 | POST | `/tabs/:id/activate` | 激活标签 |
 | POST | `/tabs/:id/navigate` | `{url}`（受平台白名单约束） |
@@ -44,6 +47,10 @@ npm run smoke                     # 冒烟测试（无窗口）：两标签同�
 | POST | `/tabs/:id/text` | 返回 `document.body.innerText` |
 | POST | `/tabs/:id/screenshot` | `{path}` 保存 PNG |
 | POST | `/tabs/:id/probe` | 五态探针（AUTH_OK / AUTH_EXPIRED / CHALLENGE / UI_CHANGED / NETWORK_ERROR） |
+| POST | `/tabs/:id/type` | `{text}` 用 CDP Input.insertText 输入 |
+| POST | `/tabs/:id/enter` | 用 CDP 发送 Enter |
+| POST | `/tabs/:id/key` | `{key}` 发送按键 |
+| GET | `/tabs/:id/state` | 单个标签状态 |
 
 ## 安全约束（对齐 M-01 / M-10 / M-11 / S0-11）
 

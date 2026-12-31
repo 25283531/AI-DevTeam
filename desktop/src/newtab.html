@@ -1,29 +1,47 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
-  <title>新建账号标签</title>
+  <title>新建账号会话</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="dialog-page">
-  <form id="form">
-    <h3>新建账号标签</h3>
-    <label>平台
-      <select id="platform"></select>
-    </label>
-    <label id="url-row" style="display:none">自定义 URL（https://…）
-      <input id="url" placeholder="https://example.com/chat" />
-    </label>
-    <label>账号标识
-      <input id="account" placeholder="例如 chatgpt-work / chatgpt-test" pattern="[a-z0-9][a-z0-9_-]{0,31}" required />
-    </label>
-    <p class="hint">每个账号标识对应一个独立 partition（persist:acct-&lt;id&gt;），同站点多账号互不串号。</p>
-    <div class="row">
-      <button type="button" id="cancel">取消</button>
-      <button type="submit" id="create">创建</button>
+  <form id="form" class="dialog-shell">
+    <div class="dialog-head">
+      <h2>新建账号会话</h2>
+      <p>每个账号使用独立分区。首次登录由你在应用内手动完成，应用不保存密码。</p>
     </div>
-    <p class="err" id="err"></p>
+    <div class="dialog-body">
+      <label class="field">平台
+        <select id="platform"></select>
+      </label>
+      <label class="field" id="url-row" hidden>自定义 URL
+        <input id="url" placeholder="https://example.com/chat" autocomplete="off" />
+        <small>自定义 URL 会扩大该标签的导航白名单，请只添加可信站点。</small>
+      </label>
+      <label class="field">账号标识
+        <input id="account" placeholder="例如 chatgpt-work / chatgpt-test" pattern="[a-z0-9][a-z0-9_-]{0,31}" required autocomplete="off" />
+        <small>只允许小写字母、数字、连字符和下划线；同一标识跨平台复用将被阻止，避免共用分区串号。</small>
+      </label>
+      <div class="field">
+        <span>审查角色</span>
+        <div class="segmented" id="role-seg" role="group" aria-label="审查角色">
+          <button type="button" class="active" data-role="advisory">advisory · 不参与门禁</button>
+          <button type="button" data-role="required">required · 参与门禁</button>
+        </div>
+        <small>网页审查者默认 advisory。只有明确承担门禁责任的会话才选 required。</small>
+      </div>
+      <div class="preview">
+        将创建隔离分区：<strong class="mono" id="partition-preview">persist:acct-account-id</strong><br />
+        登录状态、Cookie 与本地存储不会与其它账号共享。
+      </div>
+      <p class="err" id="err" role="alert"></p>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" id="cancel" class="btn">取消</button>
+      <button type="submit" id="create" class="btn primary">创建并打开登录页</button>
+    </div>
   </form>
   <script src="newtab.js"></script>
 </body>

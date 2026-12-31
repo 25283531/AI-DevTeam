@@ -14,11 +14,13 @@ const PLATFORMS = {
     label: 'ChatGPT', group: '国际',
     url: 'https://chatgpt.com/',
     hosts: ['chatgpt.com', 'chat.openai.com', 'platform.openai.com', 'oaistatic.com', 'oaiusercontent.com'],
+    selectors: { input: ['#prompt-textarea', "div[contenteditable='true']", 'textarea'], send: ["button[data-testid='send-button']", "button[aria-label*='Send']"] },
   },
   gemini: {
     label: 'Gemini', group: '国际',
     url: 'https://gemini.google.com/app',
     hosts: ['gemini.google.com', 'google.com', 'gstatic.com', 'googleusercontent.com', 'googleapis.com'],
+    selectors: { input: ["div.ql-editor[contenteditable='true']", "rich-textarea div[contenteditable='true']", "div[contenteditable='true']"], send: ['button.send-button', "button[aria-label*='Send']"] },
   },
   claude: {
     label: 'Claude', group: '国际',
@@ -44,6 +46,7 @@ const PLATFORMS = {
     label: '豆包', group: '国内',
     url: 'https://www.doubao.com/chat/',
     hosts: ['doubao.com', 'bytedance.com', 'byteimg.com', 'volccdn.com', 'bytegoofy.com'],
+    selectors: { input: ["textarea[data-testid='chat_input_input']", "div[contenteditable='true']", 'textarea'], send: ["button[data-testid='chat_input_send_button']", "button[aria-label*='发送']"] },
   },
   kimi: {
     label: 'Kimi', group: '国内',

@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ID_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+const ROLES = new Set(['required', 'advisory']);
 
 function baseDir() {
   const base = process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE || '.', 'AppData', 'Local');
@@ -24,7 +25,9 @@ class Accounts {
     try {
       if (fs.existsSync(this.file)) {
         const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-        if (raw && typeof raw.accounts === 'object') this.data = raw;
+        if (raw && raw.accounts && typeof raw.accounts === 'object' && !Array.isArray(raw.accounts)) {
+          this.data = raw;
+        }
       }
     } catch (e) {
       console.error('[accounts] load failed, starting empty:', e.message);
@@ -33,25 +36,44 @@ class Accounts {
 
   save() {
     fs.mkdirSync(this.dir, { recursive: true });
-    fs.writeFileSync(this.file, JSON.stringify(this.data, null, 2), 'utf8');
+    const tmp = `${this.file}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), 'utf8');
+    fs.renameSync(tmp, this.file);
   }
 
   partitionOf(accountId) {
     return `persist:acct-${accountId}`;
   }
 
-  ensure(accountId, platform) {
+  ensure(accountId, platform, role = 'advisory') {
     if (!ID_RE.test(accountId)) throw new Error(`invalid account id: ${accountId}`);
-    if (!this.data.accounts[accountId]) {
+    if (!ROLES.has(role)) throw new Error(`invalid reviewer role: ${role}`);
+
+    const existing = this.data.accounts[accountId];
+    if (existing && existing.platform !== platform) {
+      throw new Error(
+        `account id ${accountId} is already used by ${existing.platform}; ` +
+        'cross-platform reuse would share a session partition',
+      );
+    }
+    if (!existing) {
       this.data.accounts[accountId] = {
         id: accountId,
         platform,
+        role,
         partition: this.partitionOf(accountId),
         created_at: new Date().toISOString(),
       };
       this.save();
+    } else if (!existing.role) {
+      existing.role = role;
+      this.save();
     }
     return this.data.accounts[accountId];
+  }
+
+  get(accountId) {
+    return this.data.accounts[accountId] || null;
   }
 
   list() {
@@ -59,4 +81,4 @@ class Accounts {
   }
 }
 
-module.exports = { Accounts, ID_RE, baseDir };
+module.exports = { Accounts, ID_RE, ROLES, baseDir };

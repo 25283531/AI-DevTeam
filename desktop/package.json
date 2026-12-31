@@ -6,7 +6,8 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "smoke": "electron . --smoke"
+    "smoke": "electron . --smoke",
+    "test": "node --test test/*.test.js"
   },
   "devDependencies": {
     "electron": "45.8.3"
