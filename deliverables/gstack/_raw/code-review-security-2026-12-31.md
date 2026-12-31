@@ -22,7 +22,8 @@
 
 | 验证 | 方法 | 结果 |
 |---|---|---|
-| `hostAllowed()` 边界 | `node -e "require('./platforms.js').hostAllowed(...)"` 跑 24 个用例 | 见 §5「已正向确认」 |
+| `hostAllowed()` 边界 | `node -e "require('./platforms.js').hostAllowed(...)"` 跑 24 个用例 | 见 §4「已正向确认」 |
+| `hostAllowed()` 的 `custom` 路径（复核产品评审后补测） | `node -e "hostAllowed(u,'custom',[new URL(u).hostname])"` 10 例 | `[::1]` / `169.254.169.254` / `100.64.0.1` / `0.0.0.0` / `[fe80::1]` **→ true（放行）**；`10.0.0.5` / `127.0.0.1` / `192.168.1.10` / `172.16.0.1` → false（SEC-23） |
 | `ID_RE` 类型强转 | `node -e "require('./accounts.js').ID_RE.test(...)"` | `undefined/null/123/['a']` **全部 true**（SEC-09） |
 | 白名单调用点覆盖 | `grep -n "hostAllowed\|loadURL\|will-navigate\|will-redirect"` | 仅 2 处校验、2 处无校验 `loadURL`（SEC-01/02） |
 | `will-navigate` / `will-redirect` 语义 | 读 `desktop/node_modules/electron/electron.d.ts`（45.8.3 自带类型定义）L18710-18725 / L18848-18856 | 官方注释明确「programmatic `loadURL` 不发 will-navigate」「will-redirect 专指 302 等服务端跳转」 |
@@ -158,7 +159,7 @@ async screenshot(id, filePath) {
 - **证据**：
   - `const token = crypto.randomBytes(24).toString('hex')`（192 bit，强度 ✓）；`fs.writeFileSync(path.join(dir, 'control.json'), …)`（`main.js:185`），**无 ACL 收敛、无 DPAPI、退出时不删除**；控制台只打印 port（`main.js:186` 未打印 token ✓）。
   - `icacls %LOCALAPPDATA%\ai-devteam` → `NT AUTHORITY\SYSTEM:(I)(OI)(CI)(F)` / `BUILTIN\Administrators:(I)(OI)(CI)(F)` / `TTBOY-PC\Administrator:(I)(OI)(CI)(F)`；`control.json` 同三条继承。**没有一条显式 DENY**。
-  - **已发生的事实**：`batch0/evidence/desktop-shell/run-20261230-164229/control.json` 存在，内容键为 `port/pid/started_at/token`，`token` 长度 48（= 24 字节 hex）→ 一份**活的控制 token 副本**躺在「证据」目录里（该目录 `.gitignore` 已覆盖、`git ls-files` 空 ✓，所以没进 git）。
+  - **已发生的事实**：`batch0/evidence/desktop-shell/run-20261230-164229/control.json` 存在，内容键为 `port/pid/started_at/token`，`token` 长度 48（= 24 字节 hex）→ 一份**活的控制 token 副本**躺在「证据」目录里（该目录 `.gitignore` 已覆盖、`git ls-files` 空 ✓，所以没进 git）。**并已按 QA 复核更正**：它不在冻结清单 `batch0/reports/evidence-manifest.json`（6 条）内，属 `--verify` 报出的 ADDED → 既在证据目录、又完全在冻结之外。
 - **影响**：
   1. **token 不是安全边界，只是「同用户进程」的礼节**：任何以当前用户身份运行的进程（现在的 Muse/Codex 开发 Agent 就还是 Administrator —— M-03 最低档隔离尚未落地）都能读 `control.json`，随即获得 `/eval`（在**已登录**页面执行任意 JS）、`/text`、`/probe`、`/screenshot`、`/navigate` 的完整能力 = **A1 账号接管 + 全量会话读取**。这条把 F-03 / H-3（「开发 Agent 同用户全权」）从「能读 Cookie 库」升级为「有一个官方支持的 RCE-in-page API」。
   2. **M-02 字面违背**：「SQLite / 事件日志 / 审查报告 / git 中不得出现 cookie、token、密码、API key」—— 现在 token 出现在 `evidence/` 里（虽然 `evidence/` 不是「审查报告」，但它是同一 Confidential 级别的证据包，会被打包/上传/分享）。
@@ -281,7 +282,8 @@ ID_RE.test({a:1})     -> false             // "[object Object]" 才失败
 EVIDENCE MANIFEST OK (23 files, 0 mismatch)          ← exit 0
 ```
 
-- **影响**：证据包可被**追加**而校验仍旧 `OK`。攻击面不是理论：`probe_all.py` 每次跑都往 `evidence/desktop-shell/<run_id>` 新增目录/文件 → 任何能写盘的人（现在 = 任何同用户进程 = 开发 Agent 权限级）都能往证据里塞一份伪造的 `probe.json` / `answer.raw.md`，`--verify` 不会红。同时 `run-…/control.json`（SEC-05）就是这样**已经**混进证据并被打进 manifest 的。
+- **影响**：证据包可被**追加**而校验仍旧 `OK`。攻击面不是理论：`probe_all.py` 每次跑都往 `evidence/desktop-shell/<run_id>` 新增目录/文件 → 任何能写盘的人（现在 = 任何同用户进程 = 开发 Agent 权限级）都能往证据里塞一份伪造的 `probe.json` / `answer.raw.md`，`--verify` 不会红。同时 `run-…/control.json`（SEC-05）就是这样**已经**混进证据目录的。
+  - **措辞更正（QA 复核后）**：该 `control.json` **不在**冻结清单 `batch0/reports/evidence-manifest.json`（6 条记录：T0 三件 + TC-B0-70/73/77）之内，它是 `--verify` 报出的 ADDED 之一 —— 也就是说它**既在证据目录里、又不受冻结约束、verify 还判 OK**，风险比「已进 manifest」更高一档（不是被冻结住，而是完全在冻结之外）。我原先「已打进 manifest」的说法已按此改正。
 - **修复**：`added` 也计入失败（`mismatch = len(missing)+len(changed)+len(added)`），另给一个显式 `--allow-added`（默认关）；把 manifest 存到仓库内（`batch0/reports/evidence-manifest.json` 已跟踪 ✓，可借 git 做第三方时间锚）并注明「重新冻结必须走 review」；加 M-02 内容扫描（SEC-05 建议）。
 
 ---
@@ -462,7 +464,7 @@ custom extra=[172.16.0.1]           https://172.16.0.1/                        -
 
 1. **Electron 基线干净**：`contextIsolation:true / nodeIntegration:false / sandbox:true / webSecurity:true / allowRunningInsecureContent:false`（`tabs.js:41-49`），主窗口与弹窗同样（`main.js:25-31, 52-56`）；标签 `webPreferences` 里**没有 preload**（不向页面注入任何 API）✓。
 2. **无 CDP TCP 端口**：自动化走 `webContents.debugger`（进程内）；全仓 `grep "remote-debugging"` 0 命中；`tabs.js:139/147` 的 `attach('1.3')` 不监听端口 → S0-11/M-11 的这一条成立。
-3. **白名单函数本体逻辑正确**（`node` 实测 24 例）：`xchatgpt.com` → **false**（`endsWith('.'+h)` 不会误放前缀）；`chatgpt.com.evil.com` → false；`chatgpt.com@evil.com` → 解析得 hostname `evil.com` → false；`chatgpt.com./`（尾点 FQDN）→ false（fail-closed）；`http:` / `file:` / `javascript:` → false；`127.0.0.1` / `localhost` / `169.254.169.254` / `[::1]` / `0x7f000001` / `2130706433` / `127.1` → 全部 false。**问题不在函数，在调用点（SEC-01/02）。**
+3. **白名单函数本体逻辑正确**（`node` 实测 24 例）：`xchatgpt.com` → **false**（`endsWith('.'+h)` 不会误放前缀）；`chatgpt.com.evil.com` → false；`chatgpt.com@evil.com` → 解析得 hostname `evil.com` → false；`chatgpt.com./`（尾点 FQDN）→ false（fail-closed）；`http:` / `file:` / `javascript:` → false；`127.0.0.1` / `localhost` / `169.254.169.254` / `[::1]` / `0x7f000001` / `2130706433` / `127.1` → 全部 false。**问题不在函数，在调用点（SEC-01/02）**。⚠️ 上面这批「内网/字面量 → false」的结论**只对「平台 `hosts` 路径」成立**（靠默认拒绝）；`custom` 路径会把 hostname 灌回 `extraHosts` 从而放行 IPv6/169.254/100.64/0.0.0.0 —— 见 SEC-23。
 4. **`setWindowOpenHandler` 永远 `deny`**（`tabs.js:61-66`），仅把允许域的同窗内跳转 `loadURL` —— popup 面收敛 ✓。
 5. **渲染进程无 XSS**：`renderer.js:8` 的 `esc()` 覆盖 `&<>"'` 并用于 `innerHTML` 的所有插值；`el.title` 用属性赋值（不走 HTML 解析）；`tabs:changed` 数据里的 `title/url` **未被渲染**（只渲染 `accountId/platform/partition`）✓；两份 HTML 的 CSP 为 `default-src 'self'; script-src 'self'`（无 `unsafe-inline` 脚本；`style-src` 的 `unsafe-inline` 仅样式）✓。
 6. **鉴权在路由之前、body 读取之前**（`main.js:94-99`）：未鉴权请求既不能触达路由，也不能让壳缓冲 body ✓；路由表无「忘记鉴权的分支」。
@@ -536,6 +538,18 @@ custom extra=[172.16.0.1]           https://172.16.0.1/                        -
 **工单合并建议**：SEC-08（白名单收敛/私网判定）+ SEC-23（custom 的 `extraHosts`）+ 产品 PRD-08 应合成**一张**「导航白名单与内网拒绝」工单；SEC-01 + PRD-01 合成**一张** P0「导航入口收口」工单。两个入口别让 implementer 修两遍。
 
 其余确认一致（不必再核）：`/navigate` 裸 `loadURL`（SEC-01）、Origin/Host 未实现（SEC-13）、下载未管（SEC-04）、Roaming 存储（SEC-10）、`/screenshot` 任意路径写（SEC-03）、无单实例锁（SEC-11）、hosts 过宽 + AUTH_HOSTS 全局（SEC-07/SEC-08）、`probe_all.py` 采集面过宽（SEC-15）、以及 5 条「已达标」项（与本报告 §4 一致）。
+
+---
+
+## 8. 与 QA 评审的交叉核对（追加·收尾）
+
+QA 负责人独立复核后并入其报告（QA-30~38）：**SEC-01 → QA-30（由 P1 升 P0，落 3 条负向 TC + mutation 对照）**、**SEC-02/04 → QA-31（P1，3 条 TC）**、**SEC-14 → QA-09/QA-35**、**SEC-21 → QA-06（P1，且指出 `if (controlInfo)` 为假时控制检查整段不写入、`passed` 仍 true 的「空转通过」）**、**SEC-06/11 → QA-23/QA-34**、**M-17 口径 → QA-36（P2，且两份 `recompute` 是两份独立实现：`validate_verdict.py:43-53` 与 `gate_truth_table.py:14-23`）**。
+
+**一处我方措辞更正（已改，见 SEC-05 / SEC-14）**：`run-…/control.json` **不在**冻结清单 `batch0/reports/evidence-manifest.json`（6 条：T0 三件 + TC-B0-70/73/77）内，而是 `--verify` 报出的 ADDED。风险判定因此**更重**而非更轻：它在证据目录里、不受冻结约束、verify 仍判 OK（我原先「已打进 manifest」的说法不准确）。
+
+**给 B0-PLAN v1.3 的合并建议（我 + QA + 产品三方一致）**：安全负面用例集从 **10 条（TC-B0-90~99）扩到 16 条** —— 新增 `navigate_to_evil_blocked`、`navigate_file_protocol_blocked`、`redirect_to_evil_blocked`、`download_blocked_or_fixed_dir`、`permission_request_denied` + 每条配 mutation 对照（关保护必须变红，§4.17）。QA 另外指出：`--smoke` 可用本地 `data:text/html,<textarea id=t>` 跑通 type→回读→enter→probe→screenshot 的离线子集，不依赖外网。
+
+**GA 侧补记的一条（QA-11，属门禁不属本报告范围，但请主理人一并看）**：`severity:"critical"` / `"p1"` / `status:"Open"` 这类大小写/枚举外取值走 `recompute` 会 PASS（`f.get("severity") in ("P0","P1")` 对 `"P1 "`/`"p1"` 为假）→ **门禁 fail-open**。安全视角同属「枚举外取值不得默认通过」（A04/M-20）。修法：`recompute` 先做枚举白名单校验，非法值 fail closed。
 
 ---
 
