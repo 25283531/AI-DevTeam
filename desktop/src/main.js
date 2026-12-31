@@ -99,12 +99,17 @@ function registerIpc() {
 function startControlApi() {
   const token = crypto.randomBytes(24).toString('hex');
   controlServer = http.createServer(async (req, res) => {
+    const host = String(req.headers.host || '').toLowerCase();
+    if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) { res.writeHead(403); return res.end(JSON.stringify({ error: 'forbidden host' })); }
     const auth = req.headers['authorization'] || '';
     if (auth !== `Bearer ${token}`) { res.writeHead(401); return res.end(JSON.stringify({ error: 'unauthorized' })); }
     const url = new URL(req.url, 'http://127.0.0.1');
     const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
     let body = '';
-    for await (const chunk of req) body += chunk;
+    for await (const chunk of req) {
+      body += chunk;
+      if (Buffer.byteLength(body) > 1024 * 1024) return send(413, { error: 'request body too large' });
+    }
     let payload = {};
     if (body) { try { payload = JSON.parse(body); } catch { return send(400, { error: 'bad json' }); } }
     const seg = url.pathname.split('/').filter(Boolean); // e.g. ['tabs','tab-xxx','eval']
@@ -121,9 +126,7 @@ function startControlApi() {
         if (req.method === 'DELETE' && seg.length === 2) { tabs.close(id); broadcast(); return send(200, { ok: true }); }
         if (req.method === 'POST' && seg[2] === 'activate') { tabs.activate(id); broadcast(); return send(200, { ok: true }); }
         if (req.method === 'POST' && seg[2] === 'navigate') {
-          const t = tabs.get(id);
-          await t.view.webContents.loadURL(payload.url);
-          return send(200, tabs.describe(t));
+          return send(200, await tabs.navigate(id, payload.url));
         }
         if (req.method === 'POST' && seg[2] === 'eval') {
           const t = tabs.get(id);
@@ -136,7 +139,11 @@ function startControlApi() {
           return send(200, { text: v });
         }
         if (req.method === 'POST' && seg[2] === 'screenshot') {
-          const r = await tabs.screenshot(id, payload.path);
+          const dir = path.join(baseDir(), 'screenshots');
+          fs.mkdirSync(dir, { recursive: true });
+          const name = path.basename(String(payload.path || `${id}-${Date.now()}.png`));
+          const target = path.join(dir, name.endsWith('.png') ? name : `${name}.png`);
+          const r = await tabs.screenshot(id, target);
           return send(200, r);
         }
         if (req.method === 'POST' && seg[2] === 'type') {
@@ -190,7 +197,7 @@ function startControlApi() {
       controlInfo = { port, token, pid: process.pid, started_at: new Date().toISOString() };
       const dir = baseDir();
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, 'control.json'), JSON.stringify(controlInfo, null, 2), 'utf8');
+      fs.writeFileSync(path.join(dir, 'control.json'), JSON.stringify(controlInfo, null, 2), { encoding: 'utf8', mode: 0o600 });
       console.log(`[control] http://127.0.0.1:${port} (token written to control.json)`);
       resolve(controlInfo);
     });
@@ -250,4 +257,7 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => { app.quit(); });
-app.on('before-quit', () => { if (controlServer) try { controlServer.close(); } catch {} });
+app.on('before-quit', () => {
+  if (controlServer) try { controlServer.close(); } catch {}
+  try { fs.unlinkSync(path.join(baseDir(), 'control.json')); } catch {}
+});

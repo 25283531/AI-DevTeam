@@ -22,16 +22,16 @@ test('account role defaults to advisory and is persisted', () => {
 
 test('same account id cannot be reused across platforms', () => {
   const accounts = new Accounts();
-  accounts.ensure('shared-id', 'chatgpt', 'required');
+  accounts.ensure('shared-id', 'chatgpt');
   assert.throws(
     () => accounts.ensure('shared-id', 'gemini'),
     /cross-platform reuse would share a session partition/,
   );
 });
 
-test('invalid reviewer role is rejected', () => {
+test('web account cannot self-select required role', () => {
   const accounts = new Accounts();
-  assert.throws(() => accounts.ensure('bad-role', 'chatgpt', 'owner'), /invalid reviewer role/);
+  assert.throws(() => accounts.ensure('bad-role', 'chatgpt', 'required'), /web accounts are advisory only/);
 });
 
 test('navigation whitelist still rejects insecure and unrelated hosts', () => {

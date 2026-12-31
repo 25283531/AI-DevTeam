@@ -87,6 +87,11 @@ class TabManager {
     this.activate(id);
 
     const target = opts.url || pdef.url;
+    if (target && target !== 'about:blank' && !hostAllowed(target, platform, extraHosts)) {
+      this.tabs.delete(id);
+      try { this.win.contentView.removeChildView(view); } catch {}
+      throw new Error(`navigation blocked by platform whitelist: ${target}`);
+    }
     if (target && target !== 'about:blank') {
       view.webContents.loadURL(target).catch((err) => {
         tab.health = {
@@ -164,6 +169,16 @@ class TabManager {
     for (const [tabId, tab] of this.tabs) tab.view.setVisible(tabId === id);
     this.onChange();
     return true;
+  }
+
+  async navigate(id, url) {
+    const tab = this.get(id);
+    if (!hostAllowed(url, tab.platform, tab.extraHosts)) {
+      throw new Error(`navigation blocked by platform whitelist: ${url}`);
+    }
+    await tab.view.webContents.loadURL(url);
+    this.onChange();
+    return this.describe(tab);
   }
 
   reload(id) {

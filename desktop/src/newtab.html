@@ -26,11 +26,7 @@
       </label>
       <div class="field">
         <span>审查角色</span>
-        <div class="segmented" id="role-seg" role="group" aria-label="审查角色">
-          <button type="button" class="active" data-role="advisory">advisory · 不参与门禁</button>
-          <button type="button" data-role="required">required · 参与门禁</button>
-        </div>
-        <small>网页审查者默认 advisory。只有明确承担门禁责任的会话才选 required。</small>
+        <div class="preview"><strong>advisory · 参考审查 · 不参与门禁</strong><br />网页账号固定为 advisory。required 门禁席位只能分配给可读全仓的本地 CLI/API 审查者，并在 Stage Contract 中指定。</div>
       </div>
       <div class="preview">
         将创建隔离分区：<strong class="mono" id="partition-preview">persist:acct-account-id</strong><br />

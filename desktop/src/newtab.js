@@ -7,7 +7,7 @@ const urlInput = $('#url');
 const acct = $('#account');
 const errEl = $('#err');
 let accounts = [];
-let role = 'advisory';
+const role = 'advisory'; // web accounts cannot self-select required
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({
@@ -69,13 +69,7 @@ sel.addEventListener('change', () => {
 });
 acct.addEventListener('input', sync);
 $('#cancel').addEventListener('click', () => window.nt.cancel());
-document.querySelectorAll('#role-seg button').forEach((button) => {
-  button.addEventListener('click', () => {
-    document.querySelectorAll('#role-seg button').forEach((item) => item.classList.remove('active'));
-    button.classList.add('active');
-    role = button.dataset.role;
-  });
-});
+
 
 $('#form').addEventListener('submit', async (event) => {
   event.preventDefault();
