@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
@@ -7,16 +7,110 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="tabbar">
-    <div id="tabs"></div>
-    <button id="new-tab" title="新建账号标签">＋</button>
-    <div id="spacer"></div>
-    <span id="brand">AI DevTeam</span>
-  </div>
-  <div id="empty">
-    <h2>还没有标签</h2>
-    <p>点右上角 ＋ 选择平台与账号，即可在同一窗口里打开多个账号标签。</p>
-    <p class="hint">每个标签使用独立的 session partition，同一网站登录不同账号互不串号。</p>
+  <div id="app">
+    <aside id="sidebar" aria-label="主导航">
+      <div class="brand">
+        <div class="brand-row"><div class="logo" aria-hidden="true">AI</div><h1>AI DevTeam</h1></div>
+        <div class="project">
+          <strong>25283531/AI-DevTeam</strong>
+          <span>main · 桌面壳 MVP</span>
+          <span class="gate-line"><span class="dot warn"></span>Batch 0 · G0 未通过</span>
+        </div>
+      </div>
+      <nav aria-label="功能导航">
+        <button class="nav-item" type="button" disabled title="编排器接入后开放"><span class="nav-icon">▦</span><span class="nav-label">工作台</span><span class="nav-badge">后续</span></button>
+        <button class="nav-item active" type="button" aria-current="page"><span class="nav-icon">◎</span><span class="nav-label">账号会话</span><span class="nav-badge" id="session-count">0</span></button>
+        <button class="nav-item" type="button" disabled title="编排器接入后开放"><span class="nav-icon">☑</span><span class="nav-label">审查轮次</span><span class="nav-badge">后续</span></button>
+        <button class="nav-item" type="button" disabled title="编排器接入后开放"><span class="nav-icon">☰</span><span class="nav-label">证据与报告</span><span class="nav-badge">后续</span></button>
+        <button class="nav-item" type="button" disabled title="设置页后续开放"><span class="nav-icon">⚙</span><span class="nav-label">设置</span></button>
+      </nav>
+      <div class="side-foot">
+        <div class="side-status"><span class="dot"></span><span class="side-label">控制 API 已启动</span></div>
+        <div class="side-status"><span class="dot info"></span><span class="side-label">账号分区隔离中</span></div>
+        <button id="theme-toggle" class="theme-btn" type="button">切换浅色主题</button>
+      </div>
+    </aside>
+
+    <header id="topbar">
+      <div id="tabs" role="tablist" aria-label="账号会话"></div>
+      <div class="commands">
+        <button id="health-check" class="btn" type="button">健康检查</button>
+        <button id="new-tab" class="btn primary" type="button">＋ 新建账号</button>
+      </div>
+    </header>
+
+    <div id="alert" role="alert" hidden>
+      <span class="dot warn" id="alert-dot"></span>
+      <strong id="alert-title">需要人工处理</strong>
+      <span id="alert-text">自动化已暂停。</span>
+      <button id="alert-action" class="btn small" type="button">已完成，重新检查</button>
+    </div>
+
+    <main id="webview-slot" aria-label="网页 AI 视图">
+      <section id="empty">
+        <div class="empty-mark" aria-hidden="true">AI</div>
+        <h2>还没有账号会话</h2>
+        <p>创建一个账号标签，在应用内手动登录。每个账号使用独立分区，同一网站登录不同账号互不串号。</p>
+        <div class="empty-actions">
+          <button class="btn primary" type="button" data-new-platform="chatgpt">添加 ChatGPT</button>
+          <button class="btn" type="button" data-new-platform="gemini">添加 Gemini</button>
+          <button class="btn" type="button" data-new-platform="doubao">添加豆包</button>
+        </div>
+        <p class="hint">网页账号固定为 advisory 参考审查，不参与门禁；required 门禁席位只分配给本地 CLI/API 审查者。</p>
+      </section>
+    </main>
+
+    <aside id="inspector" aria-label="状态检查器">
+      <div class="inspector-head">
+        <h2>状态检查器</h2>
+        <p>当前会话、健康探针与门禁结论</p>
+      </div>
+      <section class="inspector-section">
+        <h3>当前会话</h3>
+        <dl class="kv">
+          <dt>平台</dt><dd id="insp-platform">未选择</dd>
+          <dt>账号标识</dt><dd id="insp-account">—</dd>
+          <dt>审查角色</dt><dd id="insp-role">—</dd>
+          <dt>隔离分区</dt><dd class="mono" id="insp-partition">—</dd>
+          <dt>当前域名</dt><dd id="insp-domain">—</dd>
+        </dl>
+      </section>
+      <section class="inspector-section">
+        <h3>健康探针</h3>
+        <div id="health-list" class="health-list"></div>
+      </section>
+      <section class="inspector-section">
+        <h3>本轮材料</h3>
+        <dl class="kv">
+          <dt>轮次</dt><dd>等待编排器接入</dd>
+          <dt>提交</dt><dd>—</dd>
+          <dt>材料哈希</dt><dd>—</dd>
+          <dt>脱敏门禁</dt><dd>未接入</dd>
+        </dl>
+      </section>
+      <section class="inspector-section">
+        <h3>门禁结论</h3>
+        <div class="verdict-row"><span class="verdict-badge">BLOCKED</span><span id="verdict-text">等待 required 审查者</span></div>
+        <div class="counts" aria-label="发现项计数">
+          <div class="count-box"><b>—</b><span>P0</span></div>
+          <div class="count-box"><b>—</b><span>P1</span></div>
+          <div class="count-box"><b>—</b><span>P2</span></div>
+          <div class="count-box"><b>—</b><span>P3</span></div>
+        </div>
+      </section>
+      <section class="inspector-section">
+        <h3>下一步</h3>
+        <button id="next-action" class="btn primary next-action" type="button">新建账号会话</button>
+      </section>
+    </aside>
+
+    <footer id="statusbar">
+      <span>● 控制 API 127.0.0.1</span>
+      <span>分区隔离：开启</span>
+      <span id="status-session">当前会话：无</span>
+      <span class="spacer"></span>
+      <span>桌面壳 MVP · 编排器未接入</span>
+    </footer>
   </div>
   <script src="renderer.js"></script>
 </body>
