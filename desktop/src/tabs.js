@@ -1,9 +1,12 @@
 'use strict';
 // 标签管理：每个标签 = 一个 WebContentsView + 独立 session partition（同站点多账号隔离）
 let WebContentsView = null;
-try { ({ WebContentsView } = require('electron')); } catch { /* plain-node tests: rejection paths run before any view is created */ }
+let electronSession = null;
+try { ({ WebContentsView, session: electronSession } = require('electron')); } catch { /* plain-node tests: rejection paths run before any view is created */ }
 const crypto = require('crypto');
 const { PLATFORMS, hostAllowed } = require('./platforms');
+const { assertResolvesPublic } = require('./netguard');
+const { applySessionGuard } = require('./session-guard');
 
 const TAB_BAR_H = 48;
 const HEALTH_LABELS = {
@@ -23,6 +26,7 @@ class TabManager {
     this.activeId = null;
     this.layout = opts.layout || { x: 208, y: TAB_BAR_H, width: 912, height: 824 };
     this.onChange = opts.onChange || (() => {});
+    this.resolveHost = opts.resolveHost || null; // injectable for tests
   }
 
   setLayout(bounds) {
@@ -78,6 +82,9 @@ class TabManager {
 
     if (!WebContentsView) throw new Error('WebContentsView unavailable outside Electron');
     const partition = this.accounts.partitionOf(accountId);
+    // Deny-by-default permissions + private-target request blocking on this
+    // account's session, installed before the first load.
+    if (electronSession) applySessionGuard(electronSession.fromPartition(partition));
     const id = 'tab-' + crypto.randomBytes(4).toString('hex');
     const view = new WebContentsView({
       webPreferences: {
@@ -109,7 +116,7 @@ class TabManager {
     this.activate(id);
 
     if (target && target !== 'about:blank') {
-      view.webContents.loadURL(target).catch((err) => {
+      this._loadGuarded(tab, target).catch((err) => {
         tab.health = {
           state: 'NETWORK_ERROR',
           label: HEALTH_LABELS.NETWORK_ERROR,
@@ -123,6 +130,13 @@ class TabManager {
     return this.describe(tab);
   }
 
+  // Load after the custom-platform DNS check: a public name resolving to a
+  // private address (rebinding) is rejected before Chromium navigates.
+  async _loadGuarded(tab, url) {
+    if (tab.platform === 'custom') await assertResolvesPublic(url, this.resolveHost || undefined);
+    await tab.view.webContents.loadURL(url);
+  }
+
   _bindEvents(tab) {
     const wc = tab.view.webContents;
     const guardNav = (event, url) => {
@@ -134,7 +148,7 @@ class TabManager {
     wc.on('will-navigate', guardNav);
     wc.on('will-redirect', guardNav); // server redirects don't fire will-navigate
     wc.setWindowOpenHandler(({ url }) => {
-      if (hostAllowed(url, tab.platform, tab.extraHosts)) wc.loadURL(url);
+      if (hostAllowed(url, tab.platform, tab.extraHosts)) this._loadGuarded(tab, url).catch(() => {});
       return { action: 'deny' };
     });
     wc.on('did-start-loading', () => this.onChange());
@@ -194,6 +208,7 @@ class TabManager {
     if (!hostAllowed(url, tab.platform, tab.extraHosts)) {
       throw new Error(`navigation blocked by platform whitelist: ${url}`);
     }
+    if (tab.platform === 'custom') await assertResolvesPublic(url, this.resolveHost || undefined);
     await tab.view.webContents.loadURL(url);
     this.onChange();
     return this.describe(tab);

@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { Accounts, baseDir } = require('./accounts');
 const { TabManager, TAB_BAR_H } = require('./tabs');
 const { PLATFORMS } = require('./platforms');
+const { applySessionGuard } = require('./session-guard');
 
 const SMOKE = process.argv.includes('--smoke');
 let win = null;
@@ -244,6 +245,7 @@ async function smoke() {
 }
 
 app.whenReady().then(async () => {
+  applySessionGuard(session.defaultSession); // shell windows: deny-by-default
   accounts = new Accounts();
   createWindow();
   tabs = new TabManager(win, accounts, { onChange: broadcast });

@@ -1,4 +1,5 @@
 'use strict';
+const { isBlockedHost } = require('./netguard');
 // 平台注册表（ADR-009：导航白名单 M-11）
 // 允许登录流程所需的认证域名；其余站点一律拦截。
 // 新增平台：在 PLATFORMS 里加一项即可（hosts 为该平台及其登录/静态资源域名）。
@@ -100,9 +101,10 @@ function hostAllowed(urlStr, platform, extraHosts = []) {
   try { u = new URL(urlStr); } catch { return false; }
   if (u.protocol === 'about:') return true;
   if (u.protocol !== 'https:') return false;           // 拒绝 http / file / chrome 等
-  const host = u.hostname.toLowerCase();
-  // 拒绝内网地址
-  if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return false;
+  const host = u.hostname.toLowerCase().replace(/\.$/, '');
+  // 拒绝内网/回环/链路本地/保留地址与本地域名（custom 平台同样适用，
+  // extraHosts 不能放行私网目标）。完整范围见 netguard.js。
+  if (isBlockedHost(host)) return false;
   if (AUTH_HOSTS.some(h => host === h || host.endsWith('.' + h))) return true;
   const extra = (extraHosts || []).map(h => String(h).toLowerCase());
   if (extra.some(h => host === h || host.endsWith('.' + h))) return true;

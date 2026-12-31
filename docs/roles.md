@@ -20,13 +20,13 @@
 ## 2. 角色分配规则
 
 1. 一个 Stage 只有一个 Developer，避免多人同时改同一 worktree。
-2. Developer 不能同时担任本 Stage 的 Required Reviewer。
+2. Developer 不能同时担任本 Stage 的任何 Reviewer（required 或 advisory），也不能使用 browser 适配器——网页账号不能写代码；Developer 只能是 cli / api_local / api 适配器。
 3. Required Reviewer 至少 1 个；目标形态为 2 个不同厂商的本地 CLI/API Agent。
 4. Advisory Reviewer 可以有 0 到多个，网页账号默认且只能先进入这一层。
 5. 同一厂商的多个账号不能冒充多家 required 审查者；门禁按 `agent_id` 去重，并应记录厂商/模型版本。
 6. Required 集合为空时必须 `BLOCKED / NO_REQUIRED_REVIEWER`，禁止因空集合判通过。
 7. 审查者降级、禁用或数据外发策略变化后，必须重新校验 Required 集合仍非空。
-8. `data_egress: deny` 时不得派发网页 advisory 审查；只能使用本地 required 审查者。
+8. `data_egress: deny` 时 Developer 与全部 Reviewer 都只能使用本地 cli / api_local 适配器；网页 browser 与远程 api 适配器一律禁止（远程 API 同样会把材料发到本机之外）。
 9. 网页平台只有在 Batch 0 稳定性、解析成功率、身份断言和注入测试达标，并经用户确认后，才可讨论升为 required；升格是项目级裁决，不是创建账号时随手选择。
 
 ## 3. 登录网页账号如何选角色
