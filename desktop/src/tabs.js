@@ -1,6 +1,7 @@
 'use strict';
 // 标签管理：每个标签 = 一个 WebContentsView + 独立 session partition（同站点多账号隔离）
-const { WebContentsView } = require('electron');
+let WebContentsView = null;
+try { ({ WebContentsView } = require('electron')); } catch { /* plain-node tests: rejection paths run before any view is created */ }
 const crypto = require('crypto');
 const { PLATFORMS, hostAllowed } = require('./platforms');
 
@@ -39,22 +40,43 @@ class TabManager {
     const pdef = PLATFORMS[platform];
     if (!pdef) throw new Error(`unknown platform: ${platform}`);
     if (platform === 'custom' && !opts.url) throw new Error('custom platform requires url');
+    if (opts.role && opts.role !== 'advisory') {
+      throw new Error('web accounts are advisory only; required reviewers must be local CLI/API agents');
+    }
+
+    // extraHosts is never taken from the caller (renderer IPC / control API):
+    // a caller-supplied list would let any renderer whitelist arbitrary hosts.
+    // The only extra host is derived here, in the main process, from the
+    // custom platform's own URL.
+    let extraHosts = [];
+    if (platform === 'custom') {
+      try { extraHosts = [new URL(opts.url).hostname.toLowerCase()]; }
+      catch { throw new Error('invalid url'); }
+    }
+
+    // Validate the initial URL against the whitelist BEFORE creating the
+    // account or the view, so a blocked navigation leaves no side effects.
+    const target = opts.url || pdef.url;
+    if (target && target !== 'about:blank' && !hostAllowed(target, platform, extraHosts)) {
+      throw new Error(`navigation blocked by platform whitelist: ${target}`);
+    }
 
     const account = this.accounts.ensure(accountId, platform, opts.role || 'advisory');
     const existing = [...this.tabs.values()].find(
       (tab) => tab.accountId === accountId && tab.platform === platform,
     );
     if (existing) {
+      if (opts.role && opts.role !== existing.role) {
+        throw new Error(
+          `tab for account ${accountId} already exists with role ${existing.role}; ` +
+          `requested role ${opts.role} does not apply`,
+        );
+      }
       this.activate(existing.id);
       return this.describe(existing);
     }
 
-    let extraHosts = opts.extraHosts || [];
-    if (platform === 'custom') {
-      try { extraHosts = [new URL(opts.url).hostname.toLowerCase()]; }
-      catch { throw new Error('invalid url'); }
-    }
-
+    if (!WebContentsView) throw new Error('WebContentsView unavailable outside Electron');
     const partition = this.accounts.partitionOf(accountId);
     const id = 'tab-' + crypto.randomBytes(4).toString('hex');
     const view = new WebContentsView({
@@ -75,7 +97,7 @@ class TabManager {
       accountId,
       platform,
       platformLabel: pdef.label,
-      role: account.role || opts.role || 'advisory',
+      role: account.role,
       view,
       partition,
       extraHosts,
@@ -86,12 +108,6 @@ class TabManager {
     this._bindEvents(tab);
     this.activate(id);
 
-    const target = opts.url || pdef.url;
-    if (target && target !== 'about:blank' && !hostAllowed(target, platform, extraHosts)) {
-      this.tabs.delete(id);
-      try { this.win.contentView.removeChildView(view); } catch {}
-      throw new Error(`navigation blocked by platform whitelist: ${target}`);
-    }
     if (target && target !== 'about:blank') {
       view.webContents.loadURL(target).catch((err) => {
         tab.health = {
@@ -109,12 +125,14 @@ class TabManager {
 
   _bindEvents(tab) {
     const wc = tab.view.webContents;
-    wc.on('will-navigate', (event, url) => {
+    const guardNav = (event, url) => {
       if (!hostAllowed(url, tab.platform, tab.extraHosts)) {
         console.warn(`[nav] blocked ${url} (platform=${tab.platform})`);
         event.preventDefault();
       }
-    });
+    };
+    wc.on('will-navigate', guardNav);
+    wc.on('will-redirect', guardNav); // server redirects don't fire will-navigate
     wc.setWindowOpenHandler(({ url }) => {
       if (hostAllowed(url, tab.platform, tab.extraHosts)) wc.loadURL(url);
       return { action: 'deny' };

@@ -65,8 +65,10 @@ function openNewTabDialog(platform = null) {
 
 function registerIpc() {
   ipcMain.handle('tabs:list', () => ({ tabs: tabs.list(), accounts: accounts.list(), activeId: tabs.activeId }));
-  ipcMain.handle('tabs:create', (_e, { accountId, platform, url, extraHosts, role }) => {
-    const d = tabs.create(accountId, platform, { url, extraHosts, role });
+  ipcMain.handle('tabs:create', (_e, { accountId, platform, url, role }) => {
+    // extraHosts is deliberately not accepted from the renderer: the main
+    // process derives any extra host itself (custom platform URL only).
+    const d = tabs.create(accountId, platform, { url, role });
     broadcast();
     return d;
   });
